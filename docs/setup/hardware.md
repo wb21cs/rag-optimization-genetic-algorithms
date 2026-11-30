@@ -9,6 +9,19 @@ installed and *what the machines actually did*.
 Scope: text generation only. Embeddings, indexing and the RAG pipeline are
 measured separately.
 
+## Fleet
+
+| Machine | GPU | Usable for inference | Role |
+|---|---|---|---|
+| Laptop A | RTX 3050 Ti Laptop, 4 GB | ~4.0 GB, ~30 W cap | — |
+| Laptop B | GTX 1060, **3 GB** | ~2.9 GB | weakest box |
+| Laptop C | Apple M2, 12 GB unified | ~12 GB shared with CPU | demo |
+
+The 3 GB Windows card is now the ceiling: the 4B's weights alone are 2.5 GB,
+so at 4096 ctx it is at or over the card before any KV cache or compute
+buffer. Whether any rung fits is what the row below records; plan on the 1.7B
+being that machine's model.
+
 ## The pin
 
 | Thing | Value |
@@ -16,6 +29,7 @@ measured separately.
 | Ollama | **v0.40.18** (2026-11-24) |
 | Linux archive | `ollama-linux-amd64.tar.zst`, sha256 `b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf` |
 | Windows installer | `OllamaSetup.exe`, sha256 `ad2bb47aa969b21cf8dd81b2d9f9a6d5030270ed242ef55087118c37c510acc2` |
+| macOS archive | `Ollama-darwin.zip`, sha256 `1d990f4a8a76985c9defaa9a6ddd007556d117fd8ed586d7e9cbf25a6e9a4a23` |
 | Report / demo model | `qwen3:4b-instruct-2507-q4_K_M` (library digest `0edcdef34593`, 2.5 GB) |
 | Iteration model | `qwen3:1.7b` → `qwen3:1.7b-q4_K_M` (library digest `8f68893c685c`, 1.4 GB) |
 | Context | 4096 tokens, fixed |
@@ -73,9 +87,14 @@ ollama pull qwen3:1.7b
 
 Models land in `~/.ollama/models` (~4 GB total).
 
-### Laptop B — Windows, GTX 1060
+### Laptop B — Windows, GTX 1060 **3 GB**
 
 Driver must be ≥ 570 on Pascal (it is; confirmed by @sa4fou).
+
+At 3 GB the 4B is at or over the card before KV cache: run the 1.7B as the
+machine's model, and run the 4B **once** (`--warm-runs 1`) as evidence that it
+spills. Do not spend the full 7-run protocol on a config the card cannot hold;
+a heavy spill makes each run minutes long.
 
 1. Install the pinned build:
    <https://github.com/ollama/ollama/releases/download/v0.40.18/OllamaSetup.exe>
@@ -92,19 +111,48 @@ $env:OMP_NUM_THREADS=6    # physical cores, check Task Manager
 4. In a second PowerShell window:
 
 ```powershell
-ollama pull qwen3:4b-instruct-2507-q4_K_M
 ollama pull qwen3:1.7b
+ollama pull qwen3:4b-instruct-2507-q4_K_M   # evidence only
 ```
 
 `nvidia-smi` ships in `C:\Windows\System32` and is already on `PATH`, so the
 script can sample VRAM without extra setup.
 
-### Laptop C — Mac
+### Laptop C — Apple M2 (demo machine)
 
-Not measured. It is in the fleet but not in this round; the row below stays
-empty until someone runs the same steps on it. If it is an Intel Mac, expect
-CPU-only inference — a separate verdict, not a slower version of the same
-one.
+12 GB unified memory shared with the CPU; Ollama runs Metal on M-series, so
+there is no `nvidia-smi` and no `OMP_NUM_THREADS`. Residency still comes from
+`/api/ps`; VRAM peak/Δ are `n/a` on this machine.
+
+```bash
+cd ~/Downloads
+curl -fL -o Ollama-darwin.zip \
+  https://github.com/ollama/ollama/releases/download/v0.40.18/Ollama-darwin.zip
+shasum -a 256 Ollama-darwin.zip
+# expect 1d990f4a8a76985c9defaa9a6ddd007556d117fd8ed586d7e9cbf25a6e9a4a23
+unzip -q Ollama-darwin.zip -d ~/Applications
+xattr -dr com.apple.quarantine ~/Applications/Ollama.app
+```
+
+Start the server from the shell with the pinned environment, and keep the
+tray app quit so it does not claim port 11434 first:
+
+```bash
+export OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_CONTEXT_LENGTH=4096
+~/Applications/Ollama.app/Contents/Resources/ollama serve
+```
+
+Then, in a second terminal:
+
+```bash
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+ollama pull qwen3:1.7b
+python3 scripts/measure_stack.py --label "Laptop C - M2 Mac" --out laptop-c.json
+```
+
+With 12 GB there is room for larger models than the pin (8B q4_K_M is ~5 GB).
+That is deliberately **not** part of this ticket: the demo runs the pinned 4B
+so every machine is talking about the same model.
 
 ## Measure
 
@@ -113,6 +161,8 @@ python3 scripts/measure_stack.py --label "Laptop A - Linux RTX 3050 Ti" --out la
 ```
 
 Windows: `py -3 scripts\measure_stack.py --label "Laptop B - Windows GTX 1060" --out laptop-b.json`.
+
+macOS: `python3 scripts/measure_stack.py --label "Laptop C - M2 Mac" --out laptop-c.json`.
 
 The script prints (a) the machine facts it detected, (b) one markdown table
 row per model, (c) fallback commands if a row failed, (d) the full JSON. Paste
@@ -189,9 +239,10 @@ machine's idle baseline.
 | Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 38.3 | 1789 | 2.74 | 2.72 | 3.7 | 94% | smoke-only |
 | Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2448 | 50.6 | 1983 | 2.70 | 2.68 | 3.4 | 100% | works |
 | Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:1.7b | f16 | 2450 | 99.8 | 4750 | 1.74 | 1.72 | 2.1 | 100% | works |
-| Laptop B — Windows, GTX 1060 6 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
-| Laptop B — Windows, GTX 1060 6 GB | qwen3:1.7b | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
-| Laptop C — Mac | — | — | not measured | — | — | — | — | — | — | — |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
+| Laptop C — M2 Mac, 12 GB unified | qwen3:4b-instruct-2507-q4_K_M | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
+| Laptop C — M2 Mac, 12 GB unified | qwen3:1.7b | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
 
 ### Reading Laptop A
 
@@ -226,9 +277,13 @@ A row is only reproducible if that block is in the issue comment with it.
 
 ## Known unknowns
 
-* **Mac GPU path.** Apple Silicon runs Metal; Intel Macs are CPU-only per
-  Ollama's docs. The fleet's third machine has not been checked, so no
-  ceiling claim can be made for it yet.
+* **Mac GPU path.** Confirmed M2 (Metal, 12 GB unified), not an Intel Mac, so
+  it is the fastest machine in the fleet and the demo host. Peak/Δ VRAM are
+  `n/a` there — unified memory has no separate card to sample.
+* **Fleet ceiling moved.** With a 3 GB Windows card, the weakest machine can
+  hold the 1.7B and nothing larger at 4096 ctx. If the report's headline model
+  must run on every machine, it is the 1.7B; if the 4B is the headline, the
+  Windows box is iteration-only.
 * **Windows VRAM overhead.** The idle baseline on Windows is expected to be a
   few hundred MB, not the 15 MB Linux idles at. The delta column is what to
   compare across machines; the absolute peak is what to compare against 4 GB.
