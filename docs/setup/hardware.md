@@ -14,17 +14,21 @@ measured separately.
 | Machine | GPU | Usable for inference | Role |
 |---|---|---|---|
 | Laptop A | RTX 3050 Ti Laptop, 4 GB | ~4.0 GB, ~30 W cap | GA iteration (1.7B) |
-| Laptop B | GTX 1060, **3 GB** | ~2.9 GB | GA iteration (1.7B), weakest box |
-| Laptop C | Apple M2, 12 GB unified | ~12 GB shared with CPU | demo (model size TBD) |
+| Laptop B | GTX 1060, **3 GB** | **~1.5 GB for weights+KV** (Ollama reserves the rest) | GA iteration (1.7B + q8_0) |
+| Laptop C | Apple M2, 12 GB unified | ~12 GB shared with CPU | demo (deferred; model size TBD) |
 
 The iteration model is the **1.7B** on Windows and Linux: it is the only model
 every machine can hold at 4096 ctx, and the GA loop must run the same model
-everywhere for its numbers to mean anything. The demo runs on the M2, where
-size is still open — the 4B is the pinned candidate, 8B is affordable.
+everywhere for its numbers to mean anything. KV dtype is per machine — Linux
+fits f16, the 3 GB box needs q8_0 — and that difference has to be stated
+wherever the two machines' numbers are compared.
 
-The 3 GB Windows card is the ceiling. The 4B's weights alone are 2.5 GB, so
-Linux 4B rows are capacity evidence for the demo argument, not a training
-configuration.
+The demo runs on the M2; its row is deferred until demo time.
+
+The 3 GB Windows card is the ceiling, and in practice it is tighter than 3 GB:
+Ollama places only ~1.5 GB of weights+KV on it and reserves the rest for the
+compute buffer and the desktop. The 4B's weights alone are 2.5 GB, so Linux 4B
+rows are capacity evidence for the demo argument, not a training configuration.
 
 ## The pin
 
@@ -100,6 +104,11 @@ machine's model, and run the 4B **once** (`--warm-runs 1`) as evidence that it
 spills. Do not spend the full 7-run protocol on a config the card cannot hold;
 a heavy spill makes each run minutes long.
 
+On the actual box (i7-6700HQ, 4C/8T): `OMP_NUM_THREADS=4`, not 6. The
+installer plus two models is ~5.9 GB, so it went to `E:\` with
+`OLLAMA_MODELS=E:\ollama-models`; that path is machine-specific, record it in
+the row rather than in this file.
+
 1. Install the pinned build:
    <https://github.com/ollama/ollama/releases/download/v0.40.18/OllamaSetup.exe>
 2. **Quit Ollama from the system tray** — otherwise it holds port 11434 with
@@ -108,7 +117,7 @@ a heavy spill makes each run minutes long.
 
 ```powershell
 $env:OLLAMA_NUM_PARALLEL=1; $env:OLLAMA_MAX_LOADED_MODELS=1; $env:OLLAMA_CONTEXT_LENGTH=4096
-$env:OMP_NUM_THREADS=6    # physical cores, check Task Manager
+$env:OMP_NUM_THREADS=4    # physical cores, check Task Manager
 & "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" serve
 ```
 
@@ -121,6 +130,10 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M   # evidence only
 
 `nvidia-smi` ships in `C:\Windows\System32` and is already on `PATH`, so the
 script can sample VRAM without extra setup.
+
+**Cold start is near the bar on this box.** First load from disk after a
+reboot took 50.9 s; reloads with a warm page cache take 5–10 s. The measured
+rows record the warm-cache case, so treat 50.9 s as the true cold figure.
 
 ### Laptop C — Apple M2 (demo machine)
 
@@ -247,10 +260,12 @@ machine's idle baseline.
 | Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 38.3 | 1789 | 2.74 | 2.72 | 3.7 | 94% | smoke-only |
 | Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2448 | 50.6 | 1983 | 2.70 | 2.68 | 3.4 | 100% | works |
 | Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:1.7b | f16 | 2450 | 99.8 | 4750 | 1.74 | 1.72 | 2.1 | 100% | works |
-| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
-| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
-| Laptop C — M2 Mac, 12 GB unified | qwen3:4b-instruct-2507-q4_K_M | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
-| Laptop C — M2 Mac, 12 GB unified | qwen3:1.7b | f16 | pending | pending | pending | pending | pending | pending | pending | pending |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | f16 | 2448 | 27.6 | 964 | 1.78 | 1.46 | 5.1 | 77% | smoke-only |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | q8_0 | 2451 | 49.2 | 989 | 1.80 | 1.48 | 7.4 | 100% | **works** |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | 2448 | 5.2 | 370 | 1.80 | 1.49 | 5.2 | 42% | smoke-only |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 9.2 | 372 | 1.77 | 1.45 | 5.4 | 45% | smoke-only |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2447 | 10.1 | 369 | 1.78 | 1.46 | 9.5 | 47% | smoke-only |
+| Laptop C — M2 Mac, 12 GB unified | — | — | deferred to demo time | — | — | n/a | n/a | — | — | — |
 
 ### Reading Laptop A
 
@@ -272,6 +287,24 @@ Linux one. Even so, the 4B does not fit at f16 KV (87% resident).
 
 Every model loaded in 2–4 s, so cold start is a non-issue on this machine.
 
+### Reading Laptop B
+
+The 3 GB card is the fleet's ceiling, and it is tighter than 3 GB in practice:
+Ollama places only **~1.5 GB** of weights+KV there (idle 322 MB, peaks ~1.8 GB
+absolute), keeping the rest for compute buffers and the desktop.
+
+* **1.7B at f16 spills** (77% resident, 27.6 tok/s). The same model at **q8_0
+  KV is 100% resident and 49.2 tok/s**. B's iteration config is
+  `qwen3:1.7b` + `q8_0`, not f16.
+* **The 4B is not a KV problem.** f16 → q8_0 → q4_0 moves residency 42 → 45 →
+  47% and decode 5.2 → 9.2 → 10.1 tok/s. Its weights alone are 2.5 GB against
+  a ~1.5 GB placement budget; no KV dtype closes that gap.
+* **Cold start is near the bar**: 50.9 s for the first 1.7B load from disk
+  after a reboot, 5–10 s on later loads. Rows record the warm-cache case.
+* KV dtype now differs across the fleet (A: f16, B: q8_0). Same model, same
+  context, different KV precision — say so wherever numbers from A and B are
+  put side by side.
+
 ### Environment actually recorded
 
 Per machine, from the script's JSON (`machine` block):
@@ -292,9 +325,14 @@ A row is only reproducible if that block is in the issue comment with it.
   8B. The size is undecided and deliberately out of this ticket.
 * **Fleet ceiling.** The 3 GB Windows box holds the 1.7B and nothing larger at
   4096 ctx. That is now a design constraint, not an open question.
-* **Windows VRAM overhead.** The idle baseline on Windows is expected to be a
-  few hundred MB, not the 15 MB Linux idles at. The delta column is what to
-  compare across machines; the absolute peak is what to compare against 4 GB.
+* **Windows VRAM overhead.** Measured: 322 MB idle, ~1.5 GB available for
+  weights+KV. The delta column is what to compare across machines; the
+  absolute peak is what to compare against the card.
+* **Cross-machine KV dtype.** A runs f16, B runs q8_0, because B spills
+  otherwise. Same model and context, different KV precision. Fine for
+  within-machine baseline-vs-tuned comparisons; not fine to pool A and B
+  numbers without saying so. The evaluation protocol (#10) is where this gets
+  settled.
 * **q4_0 KV quality.** It is the rung that fits on Laptop A, but it changes
   attention precision. No accuracy measurement exists yet, so treat a q4_0
   row as a throughput/feasibility result, not a quality-comparable one.

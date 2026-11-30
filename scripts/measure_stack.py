@@ -180,10 +180,12 @@ class VramSampler(threading.Thread):
         self.interval = interval
         self.samples = []
         self.peak = 0.0
-        self._stop = threading.Event()
+        # not `_stop`: that shadows threading.Thread._stop(), which join()
+        # calls when the thread is still alive -> TypeError on Python 3.11
+        self._stop_event = threading.Event()
 
     def run(self):
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             v = gpu_mem_used_mb()
             if v is not None:
                 self.samples.append(v)
@@ -191,7 +193,7 @@ class VramSampler(threading.Thread):
             time.sleep(self.interval)
 
     def stop(self):
-        self._stop.set()
+        self._stop_event.set()
         self.join(timeout=2)
 
 
