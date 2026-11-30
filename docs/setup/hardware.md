@@ -216,6 +216,12 @@ three branches.
   Three numbers are reported: idle baseline, absolute peak, and the delta.
 * Residency comes from `/api/ps`: `size_vram / size`. Anything below 99% is a
   spill.
+* `--stream` reads Ollama's NDJSON instead of one blob and records
+  **time-to-first-token** (`ttft_warm_s`, median of warm runs). Off by
+  default so existing rows stay comparable; use it for demo candidates,
+  where the number the audience feels is how long the answer takes to start,
+  not how fast it streams once started. Qwen3-1.7B emits `thinking` tokens
+  before `response`; the first of either counts as the first token.
 
 ### Verdict bar
 
@@ -254,18 +260,18 @@ Filled row by row. Numbers are medians of three warm runs at the large
 prompt; `Peak` is absolute `nvidia-smi` memory, `Δ` is peak minus that
 machine's idle baseline.
 
-| Machine | Model | KV | Prompt tokens | Decode tok/s | Prefill tok/s | Peak VRAM (GB) | Δ VRAM (GB) | Load (s) | Resident | Verdict |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | 2449 | 30.0 | 1641 | 2.76 | 2.75 | 3.2 | 87% | smoke-only |
-| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 38.3 | 1789 | 2.74 | 2.72 | 3.7 | 94% | smoke-only |
-| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2448 | 50.6 | 1983 | 2.70 | 2.68 | 3.4 | 100% | works |
-| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:1.7b | f16 | 2450 | 99.8 | 4750 | 1.74 | 1.72 | 2.1 | 100% | works |
-| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | f16 | 2448 | 27.6 | 964 | 1.78 | 1.46 | 5.1 | 77% | smoke-only |
-| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | q8_0 | 2451 | 49.2 | 989 | 1.80 | 1.48 | 7.4 | 100% | **works** |
-| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | 2448 | 5.2 | 370 | 1.80 | 1.49 | 5.2 | 42% | smoke-only |
-| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 9.2 | 372 | 1.77 | 1.45 | 5.4 | 45% | smoke-only |
-| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2447 | 10.1 | 369 | 1.78 | 1.46 | 9.5 | 47% | smoke-only |
-| Laptop C — M2 Mac, 12 GB unified | — | — | deferred to demo time | — | — | n/a | n/a | — | — | — |
+| Machine | Model | KV | Prompt tokens | Decode tok/s | Prefill tok/s | Peak VRAM (GB) | Δ VRAM (GB) | Load (s) | Resident | TTFT (s) | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | 2449 | 30.0 | 1641 | 2.76 | 2.75 | 3.2 | 87% | n/a | smoke-only |
+| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 38.3 | 1789 | 2.74 | 2.72 | 3.7 | 94% | n/a | smoke-only |
+| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2448 | 50.6 | 1983 | 2.70 | 2.68 | 3.4 | 100% | n/a | works |
+| Laptop A — Linux, RTX 3050 Ti 4 GB | qwen3:1.7b | f16 | 2450 | 99.8 | 4750 | 1.74 | 1.72 | 2.1 | 100% | n/a | works |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | f16 | 2448 | 27.6 | 964 | 1.78 | 1.46 | 5.1 | 77% | n/a | smoke-only |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:1.7b | q8_0 | 2451 | 49.2 | 989 | 1.80 | 1.48 | 7.4 | 100% | n/a | **works** |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | 2448 | 5.2 | 370 | 1.80 | 1.49 | 5.2 | 42% | n/a | smoke-only |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 9.2 | 372 | 1.77 | 1.45 | 5.4 | 45% | n/a | smoke-only |
+| Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2447 | 10.1 | 369 | 1.78 | 1.46 | 9.5 | 47% | n/a | smoke-only |
+| Laptop C — M2 Mac, 12 GB unified | — | — | deferred to demo time | — | — | n/a | n/a | — | — | n/a | — |
 
 ### Reading Laptop A
 

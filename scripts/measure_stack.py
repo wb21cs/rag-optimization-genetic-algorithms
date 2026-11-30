@@ -353,6 +353,50 @@ def run_once(model, prompt, sampler):
     return resp
 
 
+def run_once_stream(model, prompt, sampler):
+    """Same request, read as NDJSON, so time-to-first-token is observable.
+
+    Non-streaming tells you throughput but not when the first token appears;
+    for a demo that is the number the audience feels.
+    """
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": True,
+        "options": {
+            "num_ctx": NUM_CTX,
+            "num_predict": NUM_PREDICT,
+            "temperature": 0,
+            "seed": SEED,
+        },
+    }
+    started = time.time()
+    ttft = None
+    final = {}
+    req = urllib.request.Request(
+        _url("/api/generate"),
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=600) as resp:
+        for raw in resp:
+            raw = raw.strip()
+            if not raw:
+                continue
+            chunk = json.loads(raw)
+            # Qwen3-1.7B emits `thinking` tokens before `response`; either one
+            # is the first visible output for TTFT purposes.
+            if ttft is None and (chunk.get("response") or chunk.get("thinking")):
+                ttft = time.time() - started
+            if chunk.get("done"):
+                final = chunk
+    final["_wall_s"] = time.time() - started
+    final["_ttft_s"] = ttft
+    if sampler is not None:
+        time.sleep(0.2)
+    return final
+
+
 def ns_to_s(value):
     return (value or 0) / 1e9
 
@@ -370,6 +414,7 @@ def metrics(resp):
         "load_s": ns_to_s(resp.get("load_duration")),
         "total_s": ns_to_s(resp.get("total_duration")),
         "wall_s": resp.get("_wall_s", 0.0),
+        "ttft_s": resp.get("_ttft_s"),
     }
 
 
@@ -390,23 +435,24 @@ def residency(model):
 
 
 def measure_model(model, label, kv_type, idle_mb, warm_runs=WARM_RUNS,
-                  verbose=True):
+                  stream=False, verbose=True):
     if verbose:
         print(f"\n=== {label} :: {model} (KV {kv_type}) ===", file=sys.stderr)
 
     ensure_idle(idle_mb)
+    runner = run_once_stream if stream else run_once
 
     sampler = VramSampler()
     sampler.start()
 
-    cold = run_once(model, build_prompt(LARGE_TOKENS, new_nonce()), sampler)
+    cold = runner(model, build_prompt(LARGE_TOKENS, new_nonce()), sampler)
     if verbose:
         print(f"  cold  large: {metrics(cold)['prefill_tps']:.1f} tok/s prefill, "
               f"load {metrics(cold)['load_s']:.1f}s", file=sys.stderr)
 
-    warm_large = [run_once(model, build_prompt(LARGE_TOKENS, new_nonce()), sampler)
+    warm_large = [runner(model, build_prompt(LARGE_TOKENS, new_nonce()), sampler)
                   for _ in range(warm_runs)]
-    warm_small = [run_once(model, build_prompt(SMALL_TOKENS, new_nonce()), sampler)
+    warm_small = [runner(model, build_prompt(SMALL_TOKENS, new_nonce()), sampler)
                   for _ in range(warm_runs)]
 
     sampler.stop()
@@ -422,10 +468,16 @@ def measure_model(model, label, kv_type, idle_mb, warm_runs=WARM_RUNS,
     large_tokens = [r["prompt_tokens"] for r in large_m]
     cache_hit = bool(large_tokens) and min(large_tokens) < 0.9 * max(large_tokens)
 
+    ttft_warm = [m["ttft_s"] for m in large_m if m.get("ttft_s") is not None]
+    ttft_cold = cold_m.get("ttft_s")
+
     result = {
         "label": label,
         "model": model,
         "kv": kv_type,
+        "stream": stream,
+        "ttft_cold_s": round(ttft_cold, 2) if ttft_cold is not None else None,
+        "ttft_warm_s": round(statistics.median(ttft_warm), 2) if ttft_warm else None,
         "prompt_tokens_small": int(med(small_m, "prompt_tokens")),
         "prompt_tokens_large": int(med(large_m, "prompt_tokens")),
         "decode_tps": round(med(large_m, "decode_tps"), 1),
@@ -487,15 +539,17 @@ def markdown_row(r):
     peak = f"{r['peak_vram_mb'] / 1024:.2f}" if r.get("peak_vram_mb") else "n/a"
     delta = f"{r['vram_delta_mb'] / 1024:.2f}" if r.get("vram_delta_mb") is not None else "n/a"
     pct = f"{res.get('percent_gpu')}%" if res else "n/a"
+    ttft = (f"{r['ttft_warm_s']:.2f}"
+            if r.get("ttft_warm_s") is not None else "n/a")
     model = r["model"].split("/")[-1]
     return (f"| {r['label']} | {model} | {r['kv']} | {r['prompt_tokens_large']} | "
             f"{r['decode_tps']} | {r['prefill_tps_large']} | {peak} | {delta} | "
-            f"{r['load_s']} | {pct} | {r['verdict']} |")
+            f"{r['load_s']} | {pct} | {ttft} | {r['verdict']} |")
 
 
 HEADER = ("| Machine | Model | KV | Prompt tokens | Decode tok/s | "
           "Prefill tok/s | Peak VRAM (GB) | VRAM delta (GB) | Load (s) | "
-          "Resident | Verdict |")
+          "Resident | TTFT (s) | Verdict |")
 
 
 def idle_vram():
@@ -527,6 +581,8 @@ def main(argv=None):
     parser.add_argument("--models", nargs="*", default=DEFAULT_MODELS)
     parser.add_argument("--kv", default="f16", help="KV cache dtype in use (f16/q8_0)")
     parser.add_argument("--warm-runs", type=int, default=WARM_RUNS)
+    parser.add_argument("--stream", action="store_true",
+                        help="read NDJSON and record time-to-first-token")
     parser.add_argument("--out", help="write full JSON to this path")
     args = parser.parse_args(argv)
 
@@ -572,7 +628,7 @@ def main(argv=None):
     results = []
     for model in args.models:
         results.append(measure_model(model, args.label, args.kv, idle_mb,
-                                     args.warm_runs))
+                                     args.warm_runs, args.stream))
 
     payload = {"machine": info, "results": results}
     print("\n" + HEADER)
