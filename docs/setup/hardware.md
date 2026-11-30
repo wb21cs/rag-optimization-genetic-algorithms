@@ -13,14 +13,18 @@ measured separately.
 
 | Machine | GPU | Usable for inference | Role |
 |---|---|---|---|
-| Laptop A | RTX 3050 Ti Laptop, 4 GB | ~4.0 GB, ~30 W cap | — |
-| Laptop B | GTX 1060, **3 GB** | ~2.9 GB | weakest box |
-| Laptop C | Apple M2, 12 GB unified | ~12 GB shared with CPU | demo |
+| Laptop A | RTX 3050 Ti Laptop, 4 GB | ~4.0 GB, ~30 W cap | GA iteration (1.7B) |
+| Laptop B | GTX 1060, **3 GB** | ~2.9 GB | GA iteration (1.7B), weakest box |
+| Laptop C | Apple M2, 12 GB unified | ~12 GB shared with CPU | demo (model size TBD) |
 
-The 3 GB Windows card is now the ceiling: the 4B's weights alone are 2.5 GB,
-so at 4096 ctx it is at or over the card before any KV cache or compute
-buffer. Whether any rung fits is what the row below records; plan on the 1.7B
-being that machine's model.
+The iteration model is the **1.7B** on Windows and Linux: it is the only model
+every machine can hold at 4096 ctx, and the GA loop must run the same model
+everywhere for its numbers to mean anything. The demo runs on the M2, where
+size is still open — the 4B is the pinned candidate, 8B is affordable.
+
+The 3 GB Windows card is the ceiling. The 4B's weights alone are 2.5 GB, so
+Linux 4B rows are capacity evidence for the demo argument, not a training
+configuration.
 
 ## The pin
 
@@ -30,8 +34,8 @@ being that machine's model.
 | Linux archive | `ollama-linux-amd64.tar.zst`, sha256 `b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf` |
 | Windows installer | `OllamaSetup.exe`, sha256 `ad2bb47aa969b21cf8dd81b2d9f9a6d5030270ed242ef55087118c37c510acc2` |
 | macOS archive | `Ollama-darwin.zip`, sha256 `1d990f4a8a76985c9defaa9a6ddd007556d117fd8ed586d7e9cbf25a6e9a4a23` |
-| Report / demo model | `qwen3:4b-instruct-2507-q4_K_M` (library digest `0edcdef34593`, 2.5 GB) |
-| Iteration model | `qwen3:1.7b` → `qwen3:1.7b-q4_K_M` (library digest `8f68893c685c`, 1.4 GB) |
+| Iteration model (Windows + Linux) | `qwen3:1.7b` → `qwen3:1.7b-q4_K_M` (library digest `8f68893c685c`, 1.4 GB) |
+| Demo candidate (M2) | `qwen3:4b-instruct-2507-q4_K_M` (library digest `0edcdef34593`, 2.5 GB); size undecided |
 | Context | 4096 tokens, fixed |
 | KV cache | f16 unless a row says otherwise |
 | Sampling | temperature 0, seed 42, `num_predict` 256 |
@@ -151,8 +155,12 @@ python3 scripts/measure_stack.py --label "Laptop C - M2 Mac" --out laptop-c.json
 ```
 
 With 12 GB there is room for larger models than the pin (8B q4_K_M is ~5 GB).
-That is deliberately **not** part of this ticket: the demo runs the pinned 4B
-so every machine is talking about the same model.
+The demo size is **not decided**; measure the 4B here now and add the 8B only
+when the demo's quality/latency target is set. This ticket records capability,
+not the demo choice.
+
+The 4B row on this machine is the one that matters for the demo; the 1.7B row
+keeps the fleet comparable.
 
 ## Measure
 
@@ -246,10 +254,10 @@ machine's idle baseline.
 
 ### Reading Laptop A
 
-Idle VRAM is 15 MB, so the card really has ~4.08 GB free — the research
-doc's "~3.6 GB usable" guess is a Windows number, not a Linux one. The 4B
-still does not fit at f16 KV (87% resident), which is why decode lands at
-30 tok/s instead of the ~50 tok/s the fully-resident q4_0 row reaches.
+The 4B rows exist to prove a capacity claim, not to configure training: the
+fleet iterates on the 1.7B. Idle VRAM is 15 MB, so the card really has ~4.08 GB
+free — the research doc's "~3.6 GB usable" guess is a Windows number, not a
+Linux one. Even so, the 4B does not fit at f16 KV (87% resident).
 
 * **f16 → q8_0 → q4_0** buys 7, 13, 20 percentage points of residency and
   monotonically more throughput. q8_0, the planned fallback, is *not enough*
@@ -280,10 +288,10 @@ A row is only reproducible if that block is in the issue comment with it.
 * **Mac GPU path.** Confirmed M2 (Metal, 12 GB unified), not an Intel Mac, so
   it is the fastest machine in the fleet and the demo host. Peak/Δ VRAM are
   `n/a` there — unified memory has no separate card to sample.
-* **Fleet ceiling moved.** With a 3 GB Windows card, the weakest machine can
-  hold the 1.7B and nothing larger at 4096 ctx. If the report's headline model
-  must run on every machine, it is the 1.7B; if the 4B is the headline, the
-  Windows box is iteration-only.
+* **Demo size.** Iteration is fixed at the 1.7B; the M2 demo can carry 4B or
+  8B. The size is undecided and deliberately out of this ticket.
+* **Fleet ceiling.** The 3 GB Windows box holds the 1.7B and nothing larger at
+  4096 ctx. That is now a design constraint, not an open question.
 * **Windows VRAM overhead.** The idle baseline on Windows is expected to be a
   few hundred MB, not the 15 MB Linux idles at. The delta column is what to
   compare across machines; the absolute peak is what to compare against 4 GB.
