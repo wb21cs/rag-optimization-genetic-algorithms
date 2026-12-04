@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ragopt"
+version = "0.1.0"
+description = "RAG pipeline optimization with genetic algorithms"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "faiss-cpu>=1.16,<2",
+    "numpy>=2.0,<3",
+    "ollama>=0.6,<1",
+    "python-dotenv>=1.0,<2",
+    "rank-bm25>=0.2,<1",
+    "sentence-transformers>=6,<7",
+    "torch>=2.14,<3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "ruff>=0.9,<1",
+]
+
+[project.scripts]
+ragopt-index = "ragopt.cli.index:main"
+ragopt-eval = "ragopt.cli.eval:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ragopt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

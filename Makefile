@@ -1,0 +1,32 @@
+UV ?= uv
+CONFIG ?=
+SPLIT ?= dev
+ARGS ?=
+
+.PHONY: setup index eval test lint fmt models
+
+setup:
+	$(UV) sync --all-groups
+
+index:
+	@$(UV) run ragopt-index $(ARGS)
+	@echo "artifacts: data/index/"
+
+eval:
+	@$(UV) run ragopt-eval $(if $(CONFIG),--config "$(CONFIG)") --split "$(SPLIT)"
+	@echo "artifacts: runs/"
+
+test:
+	$(UV) run pytest
+
+lint:
+	$(UV) run ruff format --check .
+	$(UV) run ruff check .
+
+fmt:
+	$(UV) run ruff format .
+	$(UV) run ruff check --fix .
+
+models:
+	@echo "config: config/models.toml"
+	@$(UV) run python -m ragopt.cli.models

@@ -1,0 +1,10 @@
+# Committed model lock. Machine-only overrides belong in config/local.toml.
+# Digests are the 12-character prefixes reported by Ollama's /api/tags.
+
+[models.iteration]
+tag = "qwen3:1.7b"
+digest = "8f68893c685c"
+
+[models.demo]
+tag = "qwen3:4b-instruct-2507-q4_K_M"
+digest = "0edcdef34593"
