@@ -392,6 +392,11 @@ fold variance.
 4. Report the final genome on test **once**, with a Wilson CI, and report dev−test gap.
 5. If you must iterate after seeing test, say so and treat the second test number as dev.
 
+> **Project update (2026-12-04, #5):** the GA screens on a generated dev set (~600+ questions); the
+> 100 human dev questions are used only to re-score the top 10 finalists, and the 50 human test questions
+> are scored once. The 100/50 human split and the statistics above still apply to the human test; n=50
+> gives ~±12 pp, so report that CI. The frozen protocol belongs in #10.
+
 ---
 
 ### A.10 Recommendation: one scalar, plus guardrails
@@ -683,7 +688,8 @@ subject to: recall@5(g) ≥ recall@5(baseline) − 0.01
 
 **Protocol:** 100 dev / 50 test, split and hashed before coding; GA sees dev only; test evaluated once on the winner;
 report mean + Wilson 95% CI, N, K genomes, and dev−test gap; if the gap ≥ 5 pp, report the GA as overfit rather than
-reporting the dev number.
+reporting the dev number. **Project update (2026-12-04, #5):** the GA screens on a generated dev set; the human
+100/50 set is used for finalist selection and the final test (see A.9).
 
 ---
 
