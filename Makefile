@@ -3,7 +3,7 @@ CONFIG ?=
 SPLIT ?= dev
 ARGS ?=
 
-.PHONY: setup index eval test lint fmt models
+.PHONY: setup index eval test lint fmt models corpus-setup corpus corpus-smoke
 
 setup:
 	$(UV) sync --all-groups
@@ -30,3 +30,14 @@ fmt:
 models:
 	@echo "config: config/models.toml"
 	@$(UV) run python -m ragopt.cli.models
+
+corpus-setup:
+	python3 corpus/fetch.py
+	python3 corpus/setup.py
+
+corpus:
+	python3 corpus/fetch.py
+	uv run --no-project corpus/extract.py
+
+corpus-smoke:
+	uv run --no-project corpus/extract.py --smoke-only
