@@ -1,5 +1,6 @@
 # Committed model lock. Machine-only overrides belong in config/local.toml.
-# Digests are the 12-character prefixes reported by Ollama's /api/tags.
+# Ollama digests are the 12-character prefixes reported by /api/tags; the
+# embedding revision is the full 40-hex Hugging Face commit.
 
 [models.iteration]
 tag = "qwen3:1.7b"
@@ -8,3 +9,23 @@ digest = "8f68893c685c"
 [models.demo]
 tag = "qwen3:4b-instruct-2507-q4_K_M"
 digest = "0edcdef34593"
+
+# Retrieval half. Changing revision, max_seq_length or normalisation changes
+# every vector and invalidates the index cache; batch size and thread count are
+# performance-only and may be overridden per machine in config/local.toml.
+[models.embedding]
+model_id = "BAAI/bge-small-en-v1.5"
+revision = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+dimension = 384
+max_seq_length = 512
+batch_size = 32
+normalize_embeddings = true
+device = "cpu"
+query_prefix = "Represent this sentence for searching relevant passages: "
+omp_num_threads = 4
+
+[models.index]
+type = "IndexFlatIP"
+metric = "inner_product"
+dtype = "float32"
+cache_dir = "data/index"

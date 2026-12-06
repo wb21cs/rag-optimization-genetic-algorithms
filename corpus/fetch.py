@@ -136,6 +136,10 @@ def fetch_one(name: str, spec: dict[str, Any], *, force: bool) -> None:
     print(f"{name}: fetching {spec['repo']} @ {spec['sha'][:12]} ({spec['ref']})")
     run(["git", "init", "--quiet"], cwd=dest)
     run(["git", "remote", "add", "origin", spec["repo"]], cwd=dest)
+    # Git for Windows defaults to CRLF checkout, which breaks the PostgreSQL
+    # DocBook helper scripts (and changes hashes).  The pinned corpus is LF.
+    run(["git", "config", "core.autocrlf", "false"], cwd=dest)
+    run(["git", "config", "core.eol", "lf"], cwd=dest)
     run(["git", "config", "core.sparseCheckout", "true"], cwd=dest)
     run(["git", "sparse-checkout", "init", "--cone"], cwd=dest)
     run(["git", "sparse-checkout", "set", *spec["sparse"]], cwd=dest)
