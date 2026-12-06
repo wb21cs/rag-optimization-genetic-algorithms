@@ -5,13 +5,19 @@ details belong in code or ADRs. @wb21cs arbitrates wording.
 
 ## Genome
 
-One candidate pipeline configuration, represented so the genetic algorithm can
-vary it through mutation and crossover.
+The subset of a pipeline config that the genetic algorithm varies — chunking and
+retrieval choices — represented so it can be mutated and crossed over. Prompt
+construction and decoding settings are fixed for this effort.
 
 ## Pipeline config
 
 The complete set of choices that define one RAG pipeline: chunking, retrieval,
 prompt construction and decoding settings.
+
+## Prompt template
+
+The fixed system and user text used to render retrieved passages into a
+generation prompt. Versioned and hashed; not a genome gene.
 
 ## Corpus
 
