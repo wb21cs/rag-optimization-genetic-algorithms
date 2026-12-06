@@ -43,7 +43,7 @@ Configuration has three layers. Later layers override earlier ones:
 
 | Layer | Committed | Holds |
 |---|---|---|
-| `config/models.toml` | yes | Model roles, Ollama tags and expected digests |
+| `config/models.toml` | yes | Model roles, Ollama tags/digests, embedding pin and index params |
 | `config/local.toml` | no | Machine-only values: model directory, thread count, KV dtype, non-default Ollama URL |
 | `.env` | no | `GROQ_API_KEY` (copy from `.env.example`) |
 
@@ -52,7 +52,9 @@ Environment variables override both files, for example
 
 The model lock pins the iteration model `qwen3:1.7b` and the demo model
 `qwen3:4b-instruct-2507-q4_K_M`, with the digests recorded in
-`docs/setup/hardware.md`.
+`docs/setup/hardware.md`, and the embedding model
+`BAAI/bge-small-en-v1.5`; the embedding decision and measurements are in
+`docs/setup/embeddings.md`.
 
 ## Review gate
 

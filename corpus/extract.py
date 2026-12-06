@@ -335,11 +335,13 @@ def build_postgres(build_dir: Path) -> Path:
     if xsl_copy.exists():
         shutil.rmtree(xsl_copy)
     xsl_copy.mkdir()
+    xsl_uri = xsl_dir.resolve().as_uri()
+    xml_uri = xml_dir.resolve().as_uri()
     for stylesheet in src.glob("stylesheet*.xsl"):
         text = stylesheet.read_text(encoding="utf-8")
         text = text.replace(
             "http://docbook.sourceforge.net/release/xsl/current/",
-            f"file://{xsl_dir}/",
+            f"{xsl_uri}/",
         )
         (xsl_copy / stylesheet.name).write_text(text, encoding="utf-8")
 
@@ -348,22 +350,21 @@ def build_postgres(build_dir: Path) -> Path:
         '<?xml version="1.0"?>\n'
         '<catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">\n'
         f'  <rewriteURI uriStartString="http://docbook.sourceforge.net/release/xsl/current/" '
-        f'rewritePrefix="file://{xsl_dir}/"/>\n'
-        f'  <nextCatalog catalog="file://{xml_dir}/catalog.xml"/>\n'
+        f'rewritePrefix="{xsl_uri}/"/>\n'
+        f'  <rewriteSystem systemIdStartString="http://www.oasis-open.org/docbook/xml/4.5/" '
+        f'rewritePrefix="{xml_uri}/"/>\n'
+        f'  <rewriteSystem systemIdStartString="http://docbook.org/xml/4.5/" '
+        f'rewritePrefix="{xml_uri}/"/>\n'
+        f'  <nextCatalog catalog="{xml_uri}/catalog.xml"/>\n'
         "</catalog>\n",
         encoding="utf-8",
     )
-    sgml_catalog = build / "sgml.cat"
-    sgml_catalog.write_text(
-        f'SYSTEM "http://docbook.sourceforge.net/release/xsl/current/common/entities.ent" '
-        f'"{xsl_dir}/common/entities.ent"\n'
-        f'SYSTEM "http://www.oasis-open.org/docbook/xml/4.5/" "{xml_dir}/"\n',
-        encoding="utf-8",
-    )
-
     env = dict(os.environ)
-    env["XML_CATALOG_FILES"] = str(catalog)
-    env["SGML_CATALOG_FILES"] = str(sgml_catalog)
+    # XML_CATALOG_FILES is whitespace-separated, so a Windows path containing
+    # spaces must be passed as a percent-encoded file URI.  Do not set
+    # SGML_CATALOG_FILES: libxml2 fails to parse it as XML and then drops the
+    # XML catalog too.
+    env["XML_CATALOG_FILES"] = catalog.resolve().as_uri()
 
     full_xml = build / "postgres-full.xml"
     print("postgres: xmllint resolve entities")
@@ -385,6 +386,9 @@ def build_postgres(build_dir: Path) -> Path:
     )
 
     print("postgres: xsltproc chunked HTML (this takes 20+ minutes)")
+    # Run from the build directory with a relative base.dir: libxslt treats
+    # base.dir as a URI, so an absolute Windows path (backslashes, spaces)
+    # silently produces no chunks.
     run(
         [
             "xsltproc",
@@ -397,11 +401,11 @@ def build_postgres(build_dir: Path) -> Path:
             version,
             "--stringparam",
             "base.dir",
-            str(html_out) + "/",
-            str(xsl_copy / "stylesheet.xsl"),
-            str(full_xml),
+            "html/",
+            "xsl/stylesheet.xsl",
+            "postgres-full.xml",
         ],
-        cwd=src,
+        cwd=build,
         env=env,
     )
     return html_out

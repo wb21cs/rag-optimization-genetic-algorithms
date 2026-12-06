@@ -31,6 +31,11 @@ The first Docker build runs `npm ci` in the Docker checkout (~275 MB). The
 PostgreSQL DocBook build is the slow step (20+ minutes on a laptop); use
 `--skip-build` to reuse generated HTML.
 
+On Windows, `fetch.py` forces an LF checkout and `extract.py` passes the
+DocBook catalog as a file URI with a relative `base.dir`. PostgreSQL chunking
+is still much slower there than on Linux; Python, Docker and Git build in
+minutes.
+
 ## Pins
 
 | Corpus | Repository | Ref | Commit | Licence |
