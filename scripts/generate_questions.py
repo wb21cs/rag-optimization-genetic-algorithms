@@ -284,6 +284,22 @@ def plan_sample(stage: str, total: int, exclude: frozenset[str]) -> list[dict]:
     return picked
 
 
+def main_plan() -> list[dict]:
+    """Return the frozen 1,000-section main sample, creating it once from the pilot."""
+    path = WORK / "main-plan.jsonl"
+    if path.exists():
+        return read_jsonl(path)
+    pilot = read_jsonl(WORK / "pilot-ledger.jsonl")
+    if len(pilot) < PILOT_SIZE:
+        sys.exit(
+            f"the pilot is incomplete ({len(pilot)}/{PILOT_SIZE}); finish it before "
+            "running the main batch"
+        )
+    rows = plan_sample("main", ATTEMPTS, frozenset(row["section_id"] for row in pilot))
+    write_jsonl(path, rows)
+    return rows
+
+
 # ── filters ────────────────────────────────────────────────────────────────
 
 
@@ -659,11 +675,17 @@ def _run_topup(batches: int, concurrency: int = 1) -> bool:
 # ── finalize ───────────────────────────────────────────────────────────────
 
 
-def accepted_candidates() -> list[dict]:
+def accepted_candidates(main_sections: set[str] | None = None) -> list[dict]:
     seen: set[str] = set()
     out = []
     for name in ("main-ledger.jsonl", "topup-ledger.jsonl"):
         for row in read_jsonl(WORK / name):
+            if (
+                name == "main-ledger.jsonl"
+                and main_sections is not None
+                and row["section_id"] not in main_sections
+            ):
+                continue
             if row["status"] != "accepted" or row["section_id"] in seen:
                 continue
             seen.add(row["section_id"])
@@ -730,17 +752,24 @@ def cap_domains(items: list[dict], total: int) -> tuple[list[dict], dict[str, in
 
 
 def finalize(human_set: Path | None = None) -> dict:
-    main_hashes = {row["prompt_hash"] for row in read_jsonl(WORK / "main-ledger.jsonl")}
+    plan_path = WORK / "main-plan.jsonl"
+    pilot = read_jsonl(WORK / "pilot-ledger.jsonl")
+    if not plan_path.exists() and len(pilot) >= PILOT_SIZE:
+        main_plan()
+    plan = read_jsonl(plan_path) if plan_path.exists() else []
+    plan_ids = {row["section_id"] for row in plan}
+    main_ledger = read_jsonl(WORK / "main-ledger.jsonl")
+    main_attempted = [row for row in main_ledger if not plan_ids or row["section_id"] in plan_ids]
+    topup_ledger = read_jsonl(WORK / "topup-ledger.jsonl")
+    main_hashes = {row["prompt_hash"] for row in main_attempted}
     if len(main_hashes) > 1:
         sys.exit(
             "the main ledger mixes prompt versions; pick one prompt and rerun from a clean "
             "ledger (data/generation/main-ledger.jsonl)"
         )
-    candidates = accepted_candidates()
+    candidates = accepted_candidates(plan_ids or None)
     if not candidates:
-        attempts = len(read_jsonl(WORK / "main-ledger.jsonl")) + len(
-            read_jsonl(WORK / "topup-ledger.jsonl")
-        )
+        attempts = len(main_attempted) + len(topup_ledger)
         if attempts == 0:
             sys.exit(
                 "the main ledger is empty, so no questions were generated; inspect "
@@ -797,16 +826,30 @@ def finalize(human_set: Path | None = None) -> dict:
     )
 
     corpus_sha = sha256_text(CORPUS_MANIFEST.read_text(encoding="utf-8"))
-    main_ledger = read_jsonl(WORK / "main-ledger.jsonl")
-    topup_ledger = read_jsonl(WORK / "topup-ledger.jsonl")
-    ledger = main_ledger + topup_ledger
+    ledger = main_attempted + topup_ledger
     reasons = Counter(reason for row in ledger for reason in row.get("reasons", []))
     attempts = len(ledger)
     accepted = sum(1 for row in ledger if row["status"] == "accepted")
-    used_prompt_hash = main_ledger[0]["prompt_hash"] if main_ledger else prompt_hash()
+    used_prompt_hash = main_attempted[0]["prompt_hash"] if main_attempted else prompt_hash()
     used_topup_hash = topup_ledger[0]["prompt_hash"] if topup_ledger else topup_prompt_hash()
-    pilot = read_jsonl(WORK / "pilot-ledger.jsonl")
     pilot_accepted = sum(1 for row in pilot if row["status"] == "accepted")
+    attempted_ids = {row["section_id"] for row in main_attempted}
+    plan_info = {
+        "target": ATTEMPTS,
+        "size": len(plan) if plan else None,
+        "attempted": len(main_attempted),
+        "missing": len(plan_ids - attempted_ids) if plan_ids else None,
+        "off_plan_attempts": len(main_ledger) - len(main_attempted),
+        "off_plan_accepted": (
+            sum(
+                1
+                for row in main_ledger
+                if row["section_id"] not in plan_ids and row["status"] == "accepted"
+            )
+            if plan_ids
+            else 0
+        ),
+    }
     manifest_path = EVAL / "generation-manifest.json"
     previous = (
         json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
@@ -822,6 +865,7 @@ def finalize(human_set: Path | None = None) -> dict:
         "filter_version": FILTER_VERSION,
         "sampling_seed": SEED,
         "corpus_manifest_sha256": corpus_sha,
+        "plan": plan_info,
         "attempts": attempts,
         "accepted": accepted,
         "pass_rate": round(accepted / attempts, 4) if attempts else 0.0,
@@ -932,10 +976,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "main":
         preflight()
-        pilot_sections = frozenset(
-            row["section_id"] for row in read_jsonl(WORK / "pilot-ledger.jsonl")
-        )
-        rows = plan_sample("main", ATTEMPTS, pilot_sections)
+        rows = main_plan()
         if args.dry_run:
             counts = Counter(row["corpus"] for row in rows)
             print(dict(sorted(counts.items())), "total", len(rows))

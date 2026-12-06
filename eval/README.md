@@ -17,7 +17,7 @@ make targets are:
 | Step | Command | Output |
 |---|---|---|
 | Pilot (50 sections) | `make pilot` | `data/generation/pilot-ledger.jsonl` |
-| Main (1,000 attempts) | `make generate` | `data/generation/main-ledger.jsonl` |
+| Main (1,000-section plan) | `make generate` | `data/generation/main-plan.jsonl`, `main-ledger.jsonl` |
 | Top-up (only if short) | `uv run python scripts/generate_questions.py topup --batches 40` | `data/generation/topup-ledger.jsonl` |
 | Finalize | `make generate-finalize` | `eval/generated.jsonl`, hashes, manifest |
 | Freeze after #9 | `make generate-finalize HUMAN_SET=eval/questions.jsonl` | re-hashed, frozen |
@@ -26,6 +26,12 @@ make targets are:
 
 `GROQ_API_KEY` comes from the git-ignored `.env`. The generator is stdlib-only;
 `finalize` uses the project environment for `sentence-transformers`.
+
+`main` refuses to start until the 50-section pilot is complete, then freezes the
+1,000-section sample in `data/generation/main-plan.jsonl`. `finalize` only uses
+attempts from that plan; any off-plan attempts are ignored. The manifest's
+`plan` block records the plan size, attempted/missing sections and ignored
+attempts.
 
 Groq's free tier is 8K tokens/minute and 200K tokens/day. The full
 1,000-attempt batch needs roughly 2–3 days. Minute limits retry; a daily limit

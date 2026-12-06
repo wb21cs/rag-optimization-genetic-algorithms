@@ -169,6 +169,68 @@ def _write_ledger(work: Path, count: int = 40):
     )
 
 
+def test_accepted_candidates_can_filter_to_the_frozen_plan(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    _write_ledger(work, count=4)
+    monkeypatch.setattr(gen, "WORK", work)
+
+    rows = gen.accepted_candidates({"python/doc0#sec"})
+    assert [row["section_id"] for row in rows] == ["python/doc0#sec"]
+
+
+def test_topup_rows_survive_the_main_plan_filter(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    _write_ledger(work, count=1)
+    topup = {
+        "section_id": "python/extra#sec",
+        "domain": "python",
+        "status": "accepted",
+        "reasons": [],
+    }
+    (work / "topup-ledger.jsonl").write_text(json.dumps(topup) + "\n", encoding="utf-8")
+    monkeypatch.setattr(gen, "WORK", work)
+
+    rows = gen.accepted_candidates({"python/doc0#sec"})
+    assert {row["section_id"] for row in rows} == {
+        "python/doc0#sec",
+        "python/extra#sec",
+    }
+
+
+def test_main_plan_is_frozen_and_reused(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    pilot = [{"section_id": f"pilot/{index}"} for index in range(gen.PILOT_SIZE)]
+    (work / "pilot-ledger.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in pilot), encoding="utf-8"
+    )
+    monkeypatch.setattr(gen, "WORK", work)
+    calls = []
+
+    def fake_plan_sample(stage, total, exclude):
+        calls.append((stage, total, exclude))
+        return [{"section_id": "python/x#y", "corpus": "python"}]
+
+    monkeypatch.setattr(gen, "plan_sample", fake_plan_sample)
+
+    first = gen.main_plan()
+    second = gen.main_plan()
+
+    assert first == second
+    assert len(calls) == 1
+    assert (work / "main-plan.jsonl").exists()
+
+
+def test_main_plan_requires_a_complete_pilot(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "pilot-ledger.jsonl").write_text("", encoding="utf-8")
+    monkeypatch.setattr(gen, "WORK", work)
+
+    with pytest.raises(SystemExit):
+        gen.main_plan()
+
+
 def test_finalize_writes_split_hashes_and_manifest(tmp_path, monkeypatch):
     work = tmp_path / "work"
     eval_dir = tmp_path / "eval"
