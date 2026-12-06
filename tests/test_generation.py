@@ -1,7 +1,11 @@
 import hashlib
 import importlib.util
+import io
 import json
+import urllib.error
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -256,6 +260,77 @@ def test_groq_chat_parses_the_completion(monkeypatch):
     assert gen.groq_chat("key", "prompt") == '{"question": "q", "quote": "x"}'
 
 
+def http_error(status: int, payload: dict, headers: dict | None = None):
+    return urllib.error.HTTPError(
+        "https://api.groq.com/openai/v1/chat/completions",
+        status,
+        "rate limited",
+        headers or {},
+        io.BytesIO(json.dumps(payload).encode()),
+    )
+
+
+def test_groq_chat_fails_fast_on_the_daily_quota(monkeypatch):
+    calls = []
+    sleeps = []
+    payload = {
+        "error": {
+            "message": (
+                "Rate limit reached ... on tokens per day (TPD): Limit 200000, "
+                "Used 199254. Please try again in 57.024s."
+            ),
+            "type": "tokens",
+            "code": "rate_limit_exceeded",
+        }
+    }
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        raise http_error(429, payload, {"retry-after": "57"})
+
+    monkeypatch.setattr(gen.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(gen.time, "sleep", lambda seconds: sleeps.append(seconds))
+    with pytest.raises(gen.DailyQuotaError, match="daily quota"):
+        gen.groq_chat("key", "prompt")
+    assert len(calls) == 1
+    assert sleeps == []
+
+
+def test_groq_chat_still_retries_a_minute_limit(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode()
+
+    calls = []
+    sleeps = []
+    payload = {
+        "error": {
+            "message": "Rate limit reached ... on tokens per minute (TPM): Limit 8000",
+            "type": "tokens",
+            "code": "rate_limit_exceeded",
+        }
+    }
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise http_error(429, payload, {"retry-after": "1"})
+        return FakeResponse()
+
+    monkeypatch.setattr(gen.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(gen.time, "sleep", lambda seconds: sleeps.append(seconds))
+    assert gen.groq_chat("key", "prompt") == "{}"
+    assert len(calls) == 2
+    assert len(sleeps) == 1
+    assert 1 <= sleeps[0] <= 2.1
+
+
 def test_groq_chat_sends_an_explicit_user_agent(monkeypatch):
     class FakeResponse:
         def __enter__(self):
@@ -323,12 +398,38 @@ def test_run_batch_writes_and_resumes_the_ledger(tmp_path, monkeypatch):
 
     monkeypatch.setattr(gen, "run_single", fake_run)
     rows = [passage_row("text " * 60, section=f"python/doc{index}#sec") for index in range(3)]
-    gen.run_batch("main", rows, concurrency=2)
+    assert gen.run_batch("main", rows, concurrency=2) is True
     ledger = (tmp_path / "main-ledger.jsonl").read_text().splitlines()
     assert len(ledger) == 3
 
-    gen.run_batch("main", rows, concurrency=2)  # resume: no duplicates
+    assert gen.run_batch("main", rows, concurrency=2) is True  # resume: no duplicates
     assert len((tmp_path / "main-ledger.jsonl").read_text().splitlines()) == 3
+
+
+def test_run_batch_stops_on_the_daily_quota(tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "WORK", tmp_path)
+    monkeypatch.setattr(gen, "api_key", lambda: "test-key")
+    calls = []
+
+    def fake_run(client_key, row):
+        calls.append(row["section_id"])
+        raise gen.DailyQuotaError("daily quota exhausted")
+
+    monkeypatch.setattr(gen, "run_single", fake_run)
+    rows = [passage_row("text " * 60, section=f"python/doc{index}#sec") for index in range(20)]
+    assert gen.run_batch("main", rows, concurrency=2) is False
+    errors = [
+        json.loads(line) for line in (tmp_path / "main-errors.jsonl").read_text().splitlines()
+    ]
+    assert len(errors) == 1
+    assert calls
+
+
+def test_main_returns_3_on_the_daily_quota(monkeypatch):
+    monkeypatch.setattr(gen, "preflight", lambda: [])
+    monkeypatch.setattr(gen, "plan_sample", lambda *args, **kwargs: [])
+    monkeypatch.setattr(gen, "run_batch", lambda *args, **kwargs: False)
+    assert gen.main(["pilot"]) == 3
 
 
 def test_audit_sample_and_report(tmp_path, monkeypatch):

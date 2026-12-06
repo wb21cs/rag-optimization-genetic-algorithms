@@ -27,6 +27,11 @@ make targets are:
 `GROQ_API_KEY` comes from the git-ignored `.env`. The generator is stdlib-only;
 `finalize` uses the project environment for `sentence-transformers`.
 
+Groq's free tier is 8K tokens/minute and 200K tokens/day. The full
+1,000-attempt batch needs roughly 2–3 days. Minute limits retry; a daily limit
+stops the run cleanly and the next run resumes from the ledger once the cap
+frees up. Upgrade the Groq plan to finish in one sitting.
+
 ### Audit
 
 Two reviewers (@S4afou + @Inesaini) label a stratified 5% sample (at least 50
@@ -46,7 +51,8 @@ ledger. Never hand-clean accepted questions: the ledger is the provenance.
 ## Pipeline
 
 - **Model:** `openai/gpt-oss-120b` on Groq's free tier, one passage per request;
-  retries 429/5xx with exponential back-off and resumes from the ledger.
+  minute limits retry with `Retry-After`; daily limits stop immediately and
+  resume from the ledger once the cap frees up.
 - **Sampling:** one passage per section, 60–450 words, at most half code;
   domain attempts follow corpus size (Python 350 / PostgreSQL 320 / Docker 190 /
   Git 140 out of 1,000). The 50 pilot sections are excluded from the main batch.

@@ -21,6 +21,7 @@ near-duplicate check with a loud warning.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ import sys
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib import error, request
@@ -114,6 +116,34 @@ def utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def is_daily_quota(detail: str) -> bool:
+    return any(
+        phrase in detail
+        for phrase in (
+            "tokens per day",
+            "requests per day",
+            "daily token limit",
+            "daily request limit",
+        )
+    )
+
+
+def error_kind(detail: str) -> str:
+    for needle, label in (
+        ("tokens per day", "TPD"),
+        ("daily token limit", "TPD"),
+        ("tokens per minute", "TPM"),
+        ("requests per day", "RPD"),
+        ("daily request limit", "RPD"),
+        ("requests per minute", "RPM"),
+        ("Error 1010", "cloudflare"),
+        ("HTTP 401", "auth"),
+    ):
+        if needle in detail:
+            return label
+    return "other"
+
+
 def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -140,6 +170,24 @@ def append_jsonl(path: Path, item: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+@contextmanager
+def batch_lock():
+    """Refuse two batches writing the same ledgers (e.g. a stale retry)."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    with (WORK / ".batch.lock").open("w", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit(
+                "another generation batch is already running; wait for it to finish "
+                "or stop it before retrying"
+            )
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def load_env(path: Path = ROOT / ".env") -> None:
@@ -325,6 +373,10 @@ class GroqError(RuntimeError):
     pass
 
 
+class DailyQuotaError(GroqError):
+    """The daily token/request quota is gone; retrying today cannot help."""
+
+
 def groq_chat(
     api_key: str,
     user_prompt: str,
@@ -361,15 +413,32 @@ def groq_chat(
             return body["choices"][0]["message"]["content"]
         except error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:400]
+            if exc.code == 429 and is_daily_quota(detail):
+                raise DailyQuotaError(
+                    "daily quota exhausted; stop and retry later (or upgrade the Groq "
+                    f"plan): {detail}"
+                ) from exc
             if exc.code in (408, 409, 429, 500, 502, 503, 504) and attempt < retries:
                 retry_after = exc.headers.get("retry-after")
                 delay = float(retry_after) if retry_after else 2 ** (attempt + 1)
+                print(
+                    f"  … rate limited (HTTP {exc.code}); retrying in {delay:.0f}s "
+                    f"[{attempt + 1}/{retries}]",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 time.sleep(delay + random.random())
                 continue
             raise GroqError(f"HTTP {exc.code}: {detail}") from exc
         except (error.URLError, TimeoutError, OSError) as exc:
             if attempt < retries:
-                time.sleep(2 ** (attempt + 1) + random.random())
+                delay = 2 ** (attempt + 1)
+                print(
+                    f"  … transport error; retrying in {delay:.0f}s [{attempt + 1}/{retries}]",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(delay + random.random())
                 continue
             raise GroqError(str(exc)) from exc
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
@@ -447,7 +516,18 @@ def run_batch(
     *,
     concurrency: int,
     limit: int | None = None,
-) -> None:
+) -> bool:
+    with batch_lock():
+        return _run_batch(stage, rows, concurrency=concurrency, limit=limit)
+
+
+def _run_batch(
+    stage: str,
+    rows: list[dict],
+    *,
+    concurrency: int,
+    limit: int | None = None,
+) -> bool:
     work = WORK
     ledger = work / f"{stage}-ledger.jsonl"
     errors = work / f"{stage}-errors.jsonl"
@@ -457,13 +537,14 @@ def run_batch(
         pending = pending[:limit]
     if not pending:
         print(f"{stage}: nothing to do ({len(done)} sections already attempted)")
-        return
+        return True
 
     key = api_key()
     print(f"{stage}: {len(pending)} attempts, concurrency {concurrency}, model {MODEL}")
     accepted = sum(1 for row in read_jsonl(ledger) if row["status"] == "accepted")
     finished = 0
     consecutive_errors = 0
+    quota_exhausted = False
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
         futures = {pool.submit(run_single, key, row): row for row in pending}
         for future in as_completed(futures):
@@ -471,6 +552,20 @@ def run_batch(
             finished += 1
             try:
                 record = future.result()
+            except DailyQuotaError as exc:
+                append_jsonl(
+                    errors, {"section_id": row["section_id"], "error": str(exc), "at": utcnow()}
+                )
+                print(f"  ! {row['section_id']}: {exc}")
+                print(
+                    "daily quota exhausted; stopping (progress is saved; rerun after the reset).",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                quota_exhausted = True
+                for pending_future in futures:
+                    pending_future.cancel()
+                break
             except GroqError as exc:
                 append_jsonl(
                     errors, {"section_id": row["section_id"], "error": str(exc), "at": utcnow()}
@@ -492,12 +587,18 @@ def run_batch(
                 f"  [{finished}/{len(pending)}] {record['status']:<8} "
                 f"{record['domain']:<8} accepted={accepted} ({rate:.0f}%)"
             )
+    return not quota_exhausted
 
 
 # ── top-up ─────────────────────────────────────────────────────────────────
 
 
-def run_topup(batches: int, concurrency: int = 1) -> None:
+def run_topup(batches: int, concurrency: int = 1) -> bool:
+    with batch_lock():
+        return _run_topup(batches, concurrency=concurrency)
+
+
+def _run_topup(batches: int, concurrency: int = 1) -> bool:
     key = api_key()
     ledger = WORK / "topup-ledger.jsonl"
     done = {row["section_id"] for row in read_jsonl(ledger)}
@@ -527,6 +628,14 @@ def run_topup(batches: int, concurrency: int = 1) -> None:
         try:
             obj = parse_json(groq_chat(key, prompt, max_tokens=1800))
             answers = obj.get("questions", [])
+        except DailyQuotaError as exc:
+            print(f"  ! batch {index}: {exc}")
+            print(
+                "daily quota exhausted; stopping (progress is saved; rerun after the reset).",
+                file=sys.stderr,
+                flush=True,
+            )
+            return False
         except (GroqError, ValueError, json.JSONDecodeError) as exc:
             print(f"  ! batch {index}: {exc}")
             continue
@@ -544,6 +653,7 @@ def run_topup(batches: int, concurrency: int = 1) -> None:
             record["batch"] = index
             append_jsonl(ledger, record)
         print(f"  [{index}/{len(queue)}] batch recorded")
+    return True
 
 
 # ── finalize ───────────────────────────────────────────────────────────────
@@ -809,7 +919,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{row['corpus']:<8} {row['section_id']}")
             print(f"{len(rows)} sections")
             return 0
-        run_batch("pilot", rows, concurrency=args.concurrency, limit=args.limit)
+        if not run_batch("pilot", rows, concurrency=args.concurrency, limit=args.limit):
+            return 3
         ledger = read_jsonl(WORK / "pilot-ledger.jsonl")
         accepted = sum(1 for row in ledger if row["status"] == "accepted")
         rate = accepted / len(ledger) if ledger else 0.0
@@ -829,7 +940,8 @@ def main(argv: list[str] | None = None) -> int:
             counts = Counter(row["corpus"] for row in rows)
             print(dict(sorted(counts.items())), "total", len(rows))
             return 0
-        run_batch("main", rows, concurrency=args.concurrency, limit=args.limit)
+        if not run_batch("main", rows, concurrency=args.concurrency, limit=args.limit):
+            return 3
         ledger = read_jsonl(WORK / "main-ledger.jsonl")
         accepted = sum(1 for row in ledger if row["status"] == "accepted")
         print(f"\naccepted {accepted} (floor {FLOOR})")
@@ -837,8 +949,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "topup":
         preflight()
-        run_topup(args.batches)
-        return 0
+        return 0 if run_topup(args.batches) else 3
 
     if args.command == "finalize":
         finalize(args.human_set)
@@ -858,6 +969,22 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"{name:<6} attempts={len(ledger):<5} accepted={accepted:<5} pass_rate={rate:.0%}"
             )
+            errors = read_jsonl(WORK / f"{name}-errors.jsonl")
+            if errors:
+                kinds = Counter(error_kind(row["error"]) for row in errors)
+                last = errors[-1]
+                print(
+                    f"       errors={len(errors)} {dict(sorted(kinds.items()))} "
+                    f"last={last['at']} {last['error'][:90]}"
+                )
+                if kinds.get("TPD"):
+                    print("       daily quota hit; retry later or upgrade the Groq plan")
+            if name == "main":
+                domains = Counter(row["domain"] for row in ledger)
+                print(
+                    f"       domains={dict(sorted(domains.items()))} "
+                    f"remaining={max(0, ATTEMPTS - len(ledger))}"
+                )
         return 0
 
     return 1

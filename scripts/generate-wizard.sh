@@ -323,7 +323,13 @@ stage "Pilot: 50 sections"
 say "A prompt dress rehearsal: 50 single-passage requests, about 5-10 minutes."
 say "Sections are disjoint from the 1,000-section main batch."
 note "Re-running resumes the same 50 sections; delete data/generation/pilot-ledger.jsonl to restart."
-if ! $PY "$GEN" pilot; then
+pilot_status=0
+$PY "$GEN" pilot || pilot_status=$?
+if [[ "$pilot_status" -eq 3 ]]; then
+  warn "Groq's daily quota is exhausted; progress is saved."
+  note "Retry later or upgrade the Groq plan; re-running resumes from the ledger."
+  exit 1
+elif [[ "$pilot_status" -ne 0 ]]; then
   warn "pilot pass rate is below 70%; read the samples before continuing."
 fi
 pause "Press Enter to review the pilot."
@@ -340,7 +346,13 @@ while ! confirm "Keep this prompt and run the main batch?"; do
   note "Deleting the pilot ledger re-runs the same 50 sections with the new prompt."
   pause
   rm -f data/generation/pilot-ledger.jsonl
-  if ! $PY "$GEN" pilot; then
+  pilot_status=0
+  $PY "$GEN" pilot || pilot_status=$?
+  if [[ "$pilot_status" -eq 3 ]]; then
+    warn "Groq's daily quota is exhausted; progress is saved."
+    note "Retry later or upgrade the Groq plan; re-running resumes from the ledger."
+    exit 1
+  elif [[ "$pilot_status" -ne 0 ]]; then
     warn "still below 70% pass rate"
   fi
   pilot_preview
@@ -352,17 +364,30 @@ pass_rate
 if [[ "$(py_count data/generation/main-ledger.jsonl)" -ge 1000 ]]; then
   note "main ledger already has 1,000 attempts; skipping."
 else
-  say "About 2-3 hours on the free tier (8K tokens/minute). It is resumable:"
+  say "Free tier: 8K tokens/minute and 200K tokens/day. The full run needs"
+  say "roughly 2-3 days. It is resumable:"
   say "Ctrl-C is safe, and re-running this wizard continues where it stopped."
   if confirm "Start the main batch now?"; then
-    if ! $PY "$GEN" main; then
+    main_status=0
+    $PY "$GEN" main || main_status=$?
+    if [[ "$main_status" -eq 3 ]]; then
+      warn "Groq's daily quota is exhausted; progress is saved."
+      note "Retry later or upgrade the Groq plan; re-running resumes from the ledger."
+      exit 1
+    elif [[ "$main_status" -ne 0 ]]; then
       if [[ "$(py_count data/generation/main-ledger.jsonl)" -eq 0 ]]; then
         warn "no attempts completed; see data/generation/main-errors.jsonl"
         note "Fix the cause, then re-run this wizard: stage 5 resumes."
       else
         warn "fewer than 600 accepted."
         if confirm "Run the 4-passage top-up batch (up to 40 requests)?"; then
-          $PY "$GEN" topup --batches 40
+          topup_status=0
+          $PY "$GEN" topup --batches 40 || topup_status=$?
+          if [[ "$topup_status" -eq 3 ]]; then
+            warn "Groq's daily quota is exhausted; progress is saved."
+            note "Retry later or upgrade the Groq plan; re-running resumes from the ledger."
+            exit 1
+          fi
         fi
       fi
     fi
