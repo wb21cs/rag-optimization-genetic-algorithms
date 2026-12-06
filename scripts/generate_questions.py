@@ -752,6 +752,8 @@ def cap_domains(items: list[dict], total: int) -> tuple[list[dict], dict[str, in
 
 
 def finalize(human_set: Path | None = None) -> dict:
+    if human_set is not None and not human_set.exists():
+        sys.exit(f"human set {human_set} does not exist yet; wait for #9 before freezing")
     plan_path = WORK / "main-plan.jsonl"
     pilot = read_jsonl(WORK / "pilot-ledger.jsonl")
     if not plan_path.exists() and len(pilot) >= PILOT_SIZE:

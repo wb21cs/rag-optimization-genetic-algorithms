@@ -231,6 +231,13 @@ def test_main_plan_requires_a_complete_pilot(tmp_path, monkeypatch):
         gen.main_plan()
 
 
+def test_finalize_refuses_a_missing_human_set(tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "WORK", tmp_path / "work")
+
+    with pytest.raises(SystemExit):
+        gen.finalize(tmp_path / "questions.jsonl")
+
+
 def test_finalize_writes_split_hashes_and_manifest(tmp_path, monkeypatch):
     work = tmp_path / "work"
     eval_dir = tmp_path / "eval"
