@@ -1,0 +1,67 @@
+{
+  "accepted": 897,
+  "after_dedupe": 896,
+  "attempts": 955,
+  "audit": null,
+  "before_dedupe": 897,
+  "corpus_manifest_sha256": "169a0a01bec7bab5d12742e361b3973cd325dff8d2c5b7b599c5df00b76d85c1",
+  "dedupe": {
+    "method": "cosine:sentence-transformers/all-MiniLM-L6-v2",
+    "threshold": 0.95
+  },
+  "domain_counts": {
+    "docker": 166,
+    "git": 119,
+    "postgres": 286,
+    "python": 314
+  },
+  "domain_targets": {
+    "docker": 170,
+    "git": 125,
+    "postgres": 287,
+    "python": 314
+  },
+  "dropped_human_sections": 0,
+  "filter_version": "1",
+  "final_count": 885,
+  "frozen": false,
+  "frozen_note": "Not frozen: run freeze with --human-set eval/questions.jsonl once #9 lands.",
+  "generated_at": "2026-12-06T19:40:48Z",
+  "hashes": {
+    "dev": "a8280d96dcb957cd8ba1a2819c157860592aab0a19b17c76d863d6a05a4fdfdf",
+    "generated.jsonl": "c0a1e15debf8acbdefb8f9baf6ede1cf6537af3c7299936721362836811b56cf",
+    "test": "ebad763a1792b4911131da84a4cfc1e618a93b9c7df15f96e2cbe518073b3a67"
+  },
+  "human_set": null,
+  "issue": 17,
+  "model": "openai/gpt-oss-120b",
+  "pass_rate": 0.9393,
+  "pilot": {
+    "accepted": 47,
+    "attempts": 50,
+    "pass_rate": 0.94
+  },
+  "plan": {
+    "attempted": 955,
+    "missing": 45,
+    "off_plan_accepted": 153,
+    "off_plan_attempts": 159,
+    "size": 1000,
+    "target": 1000
+  },
+  "prompt_hash": "d908b899500e83ed8660a7f62f5fe65510d8408e5fd1259cc78069365ec5855c",
+  "prompt_version": "single-passage-v1",
+  "rejected_by_reason": {
+    "heading_reuse": 24,
+    "passage_ngram": 22,
+    "quote_not_found": 8,
+    "too_short": 4
+  },
+  "sampling_seed": 20261204,
+  "split_counts": {
+    "dev": 663,
+    "dev_share": 0.7492,
+    "test": 222
+  },
+  "topup_prompt_hash": "71f1ff930a870bebcfb2add2f81efaa27ca7df4a4b114beab8935326d2b1194a"
+}
