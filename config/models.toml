@@ -10,6 +10,13 @@ digest = "8f68893c685c"
 tag = "qwen3:4b-instruct-2507-q4_K_M"
 digest = "0edcdef34593"
 
+# Prompt-budget tokenizer. Both Qwen3 Ollama models use the same tokenizer.json
+# blob, so one pin covers iteration and demo. The revision is the full 40-hex
+# Hugging Face commit; the prompt renderer counts context against it (#25).
+[models.tokenizer]
+model_id = "Qwen/Qwen3-4B-Instruct-2507"
+revision = "cdbee75f17c01a7cc42f958dc650907174af0554"
+
 # Retrieval half. Changing revision, max_seq_length or normalisation changes
 # every vector and invalidates the index cache; batch size and thread count are
 # performance-only and may be overridden per machine in config/local.toml.

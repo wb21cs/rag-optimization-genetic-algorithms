@@ -1,12 +1,15 @@
 # Fixed RAG prompt contract for the demo and evaluation (#6).
 # $context is rendered as numbered passages:
 #   [1] <title> — <passage_id>
+#
 #   <text>
 # Decoding settings (num_ctx, num_predict) live in the pipeline config, not here.
 
 id = "rag_v1"
 version = 1
 max_context_tokens = 2000
+max_system_tokens = 200
+max_question_tokens = 100
 citation_style = "numeric"
 refusal = "I don't know based on the provided documentation."
 
