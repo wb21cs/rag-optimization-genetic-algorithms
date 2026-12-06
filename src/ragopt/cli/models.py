@@ -11,7 +11,9 @@ from ragopt.cli._stub import not_implemented
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ragopt-models",
-        description="Check installed Ollama models against config/models.toml. Not implemented yet.",
+        description=(
+            "Check installed Ollama models against config/models.toml. Not implemented yet."
+        ),
     )
     parser.add_argument(
         "--config",

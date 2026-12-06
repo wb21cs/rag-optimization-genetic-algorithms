@@ -20,6 +20,7 @@ Usage:
 """
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -36,10 +37,10 @@ import urllib.request
 
 # ---------------------------------------------------------------- thresholds
 
-MIN_DECODE_TPS = 15.0       # token generation, warm
-MIN_PREFILL_TPS = 50.0      # prompt processing at 2048 tokens, warm
-MAX_LOAD_S = 60.0           # cold model load
-RESIDENT_FRACTION = 0.99    # size_vram / size below this = spilled to CPU
+MIN_DECODE_TPS = 15.0  # token generation, warm
+MIN_PREFILL_TPS = 50.0  # prompt processing at 2048 tokens, warm
+MAX_LOAD_S = 60.0  # cold model load
+RESIDENT_FRACTION = 0.99  # size_vram / size below this = spilled to CPU
 
 DEFAULT_MODELS = [
     "qwen3:4b-instruct-2507-q4_K_M",
@@ -52,8 +53,8 @@ SEED = 42
 WARM_RUNS = 3
 SMALL_TOKENS = 512
 LARGE_TOKENS = 2048
-CHARS_PER_TOKEN = 6.0     # Qwen3 tokenizer measured at 5.3 on the filler text
-VRAM_TOLERANCE_MB = 256.0 # how far above idle a model unload may leave the card
+CHARS_PER_TOKEN = 6.0  # Qwen3 tokenizer measured at 5.3 on the filler text
+VRAM_TOLERANCE_MB = 256.0  # how far above idle a model unload may leave the card
 
 # ---------------------------------------------------------------- fixed prompt
 
@@ -131,6 +132,7 @@ def wait_for_server():
 
 # ---------------------------------------------------------------- GPU sampling
 
+
 def gpu_mem_used_mb():
     exe = shutil.which("nvidia-smi")
     if not exe:
@@ -138,7 +140,8 @@ def gpu_mem_used_mb():
     try:
         out = subprocess.check_output(
             [exe, "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-            text=True, timeout=5,
+            text=True,
+            timeout=5,
         )
         return float(out.strip().splitlines()[0])
     except (subprocess.SubprocessError, ValueError, OSError):
@@ -152,7 +155,8 @@ def gpu_total_mb():
     try:
         out = subprocess.check_output(
             [exe, "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
-            text=True, timeout=5,
+            text=True,
+            timeout=5,
         )
         return float(out.strip().splitlines()[0])
     except (subprocess.SubprocessError, ValueError, OSError):
@@ -164,10 +168,15 @@ def gpu_name_and_driver():
     if not exe:
         return None, None
     try:
-        out = subprocess.check_output(
-            [exe, "--query-gpu=name,driver_version", "--format=csv,noheader"],
-            text=True, timeout=5,
-        ).strip().splitlines()[0]
+        out = (
+            subprocess.check_output(
+                [exe, "--query-gpu=name,driver_version", "--format=csv,noheader"],
+                text=True,
+                timeout=5,
+            )
+            .strip()
+            .splitlines()[0]
+        )
         name, driver = [p.strip() for p in out.split(",")[:2]]
         return name, driver
     except (subprocess.SubprocessError, OSError, IndexError):
@@ -199,6 +208,7 @@ class VramSampler(threading.Thread):
 
 # ---------------------------------------------------------------- machine facts
 
+
 def physical_cores():
     try:
         if platform.system() == "Linux":
@@ -210,16 +220,24 @@ def physical_cores():
         pass
     try:
         if platform.system() == "Darwin":
-            return int(subprocess.check_output(
-                ["sysctl", "-n", "hw.physicalcpu"], text=True, timeout=5).strip())
+            return int(
+                subprocess.check_output(
+                    ["sysctl", "-n", "hw.physicalcpu"], text=True, timeout=5
+                ).strip()
+            )
     except Exception:
         pass
     try:
         if platform.system() == "Windows":
             out = subprocess.check_output(
-                ["powershell", "-NoProfile", "-Command",
-                 "(Get-CimInstance Win32_Processor).NumberOfCores"],
-                text=True, timeout=15,
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "(Get-CimInstance Win32_Processor).NumberOfCores",
+                ],
+                text=True,
+                timeout=15,
             )
             return int(out.strip().splitlines()[0])
     except Exception:
@@ -234,13 +252,25 @@ def total_ram_gb():
                 kb = int(re.search(r"MemTotal:\s+(\d+)\s+kB", fh.read()).group(1))
             return round(kb / 1048576, 1)
         if platform.system() == "Darwin":
-            return round(int(subprocess.check_output(
-                ["sysctl", "-n", "hw.memsize"], text=True, timeout=5).strip()) / 1e9, 1)
+            return round(
+                int(
+                    subprocess.check_output(
+                        ["sysctl", "-n", "hw.memsize"], text=True, timeout=5
+                    ).strip()
+                )
+                / 1e9,
+                1,
+            )
         if platform.system() == "Windows":
             out = subprocess.check_output(
-                ["powershell", "-NoProfile", "-Command",
-                 "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"],
-                text=True, timeout=15,
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
+                ],
+                text=True,
+                timeout=15,
             )
             return round(int(out.strip().splitlines()[0]) / 1e9, 1)
     except Exception:
@@ -264,6 +294,7 @@ def machine_info():
 
 
 # ---------------------------------------------------------------- Ollama calls
+
 
 def model_digests():
     try:
@@ -289,20 +320,13 @@ def vram_is_idle(idle_mb, tolerance=VRAM_TOLERANCE_MB):
 
 def stop_model(model, timeout=90):
     """Ask the server to unload one model and wait until /api/ps drops it."""
-    try:
-        post_json("/api/generate",
-                  {"model": model, "prompt": "", "keep_alive": 0}, timeout=60)
-    except (urllib.error.URLError, OSError):
-        pass
+    with contextlib.suppress(urllib.error.URLError, OSError):
+        post_json("/api/generate", {"model": model, "prompt": "", "keep_alive": 0}, timeout=60)
 
-    cli = shutil.which("ollama") or os.path.expanduser(
-        "~/.local/opt/ollama-0.40.18/bin/ollama")
+    cli = shutil.which("ollama") or os.path.expanduser("~/.local/opt/ollama-0.40.18/bin/ollama")
     if os.path.exists(cli):
-        try:
-            subprocess.run([cli, "stop", model], capture_output=True,
-                           text=True, timeout=60)
-        except (subprocess.SubprocessError, OSError):
-            pass
+        with contextlib.suppress(subprocess.SubprocessError, OSError):
+            subprocess.run([cli, "stop", model], capture_output=True, text=True, timeout=60)
 
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -331,22 +355,26 @@ def ensure_idle(idle_mb, timeout=120):
     raise RuntimeError(
         f"could not return the GPU to idle (loaded: {loaded_names() or 'none'}, "
         f"VRAM {gpu_mem_used_mb()} MB vs idle {idle_mb} MB). "
-        "Restart the server with OLLAMA_MAX_LOADED_MODELS=1 and re-run.")
+        "Restart the server with OLLAMA_MAX_LOADED_MODELS=1 and re-run."
+    )
 
 
 def run_once(model, prompt, sampler):
     started = time.time()
-    resp = post_json("/api/generate", {
-        "model": model,
-        "prompt": prompt,
-        "stream": False,
-        "options": {
-            "num_ctx": NUM_CTX,
-            "num_predict": NUM_PREDICT,
-            "temperature": 0,
-            "seed": SEED,
+    resp = post_json(
+        "/api/generate",
+        {
+            "model": model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {
+                "num_ctx": NUM_CTX,
+                "num_predict": NUM_PREDICT,
+                "temperature": 0,
+                "seed": SEED,
+            },
         },
-    })
+    )
     resp["_wall_s"] = time.time() - started
     if sampler is not None:
         time.sleep(0.2)  # let VRAM sampling catch the tail of usage
@@ -434,8 +462,7 @@ def residency(model):
     return None
 
 
-def measure_model(model, label, kv_type, idle_mb, warm_runs=WARM_RUNS,
-                  stream=False, verbose=True):
+def measure_model(model, label, kv_type, idle_mb, warm_runs=WARM_RUNS, stream=False, verbose=True):
     if verbose:
         print(f"\n=== {label} :: {model} (KV {kv_type}) ===", file=sys.stderr)
 
@@ -447,13 +474,18 @@ def measure_model(model, label, kv_type, idle_mb, warm_runs=WARM_RUNS,
 
     cold = runner(model, build_prompt(LARGE_TOKENS, new_nonce()), sampler)
     if verbose:
-        print(f"  cold  large: {metrics(cold)['prefill_tps']:.1f} tok/s prefill, "
-              f"load {metrics(cold)['load_s']:.1f}s", file=sys.stderr)
+        print(
+            f"  cold  large: {metrics(cold)['prefill_tps']:.1f} tok/s prefill, "
+            f"load {metrics(cold)['load_s']:.1f}s",
+            file=sys.stderr,
+        )
 
-    warm_large = [runner(model, build_prompt(LARGE_TOKENS, new_nonce()), sampler)
-                  for _ in range(warm_runs)]
-    warm_small = [runner(model, build_prompt(SMALL_TOKENS, new_nonce()), sampler)
-                  for _ in range(warm_runs)]
+    warm_large = [
+        runner(model, build_prompt(LARGE_TOKENS, new_nonce()), sampler) for _ in range(warm_runs)
+    ]
+    warm_small = [
+        runner(model, build_prompt(SMALL_TOKENS, new_nonce()), sampler) for _ in range(warm_runs)
+    ]
 
     sampler.stop()
 
@@ -487,8 +519,9 @@ def measure_model(model, label, kv_type, idle_mb, warm_runs=WARM_RUNS,
         "cold_prefill_tps": round(cold_m["prefill_tps"], 1),
         "peak_vram_mb": round(sampler.peak, 0) if sampler.peak else None,
         "baseline_vram_mb": idle_mb,
-        "vram_delta_mb": (round(sampler.peak - idle_mb, 0)
-                          if sampler.peak and idle_mb is not None else None),
+        "vram_delta_mb": (
+            round(sampler.peak - idle_mb, 0) if sampler.peak and idle_mb is not None else None
+        ),
         "residency": res,
         "runs": warm_runs,
         "cache_hits": cache_hit,
@@ -534,22 +567,26 @@ def fallback_commands(model, kv_type):
 
 # ---------------------------------------------------------------- output
 
+
 def markdown_row(r):
     res = r.get("residency") or {}
     peak = f"{r['peak_vram_mb'] / 1024:.2f}" if r.get("peak_vram_mb") else "n/a"
     delta = f"{r['vram_delta_mb'] / 1024:.2f}" if r.get("vram_delta_mb") is not None else "n/a"
     pct = f"{res.get('percent_gpu')}%" if res else "n/a"
-    ttft = (f"{r['ttft_warm_s']:.2f}"
-            if r.get("ttft_warm_s") is not None else "n/a")
+    ttft = f"{r['ttft_warm_s']:.2f}" if r.get("ttft_warm_s") is not None else "n/a"
     model = r["model"].split("/")[-1]
-    return (f"| {r['label']} | {model} | {r['kv']} | {r['prompt_tokens_large']} | "
-            f"{r['decode_tps']} | {r['prefill_tps_large']} | {peak} | {delta} | "
-            f"{r['load_s']} | {pct} | {ttft} | {r['verdict']} |")
+    return (
+        f"| {r['label']} | {model} | {r['kv']} | {r['prompt_tokens_large']} | "
+        f"{r['decode_tps']} | {r['prefill_tps_large']} | {peak} | {delta} | "
+        f"{r['load_s']} | {pct} | {ttft} | {r['verdict']} |"
+    )
 
 
-HEADER = ("| Machine | Model | KV | Prompt tokens | Decode tok/s | "
-          "Prefill tok/s | Peak VRAM (GB) | VRAM delta (GB) | Load (s) | "
-          "Resident | TTFT (s) | Verdict |")
+HEADER = (
+    "| Machine | Model | KV | Prompt tokens | Decode tok/s | "
+    "Prefill tok/s | Peak VRAM (GB) | VRAM delta (GB) | Load (s) | "
+    "Resident | TTFT (s) | Verdict |"
+)
 
 
 def idle_vram():
@@ -562,8 +599,11 @@ def loaded_names():
 
 
 def env_preflight():
-    missing = [k for k in ("OLLAMA_NUM_PARALLEL", "OLLAMA_MAX_LOADED_MODELS",
-                           "OLLAMA_CONTEXT_LENGTH") if not os.environ.get(k)]
+    missing = [
+        k
+        for k in ("OLLAMA_NUM_PARALLEL", "OLLAMA_MAX_LOADED_MODELS", "OLLAMA_CONTEXT_LENGTH")
+        if not os.environ.get(k)
+    ]
     if not missing:
         return []
     return [
@@ -581,8 +621,9 @@ def main(argv=None):
     parser.add_argument("--models", nargs="*", default=DEFAULT_MODELS)
     parser.add_argument("--kv", default="f16", help="KV cache dtype in use (f16/q8_0)")
     parser.add_argument("--warm-runs", type=int, default=WARM_RUNS)
-    parser.add_argument("--stream", action="store_true",
-                        help="read NDJSON and record time-to-first-token")
+    parser.add_argument(
+        "--stream", action="store_true", help="read NDJSON and record time-to-first-token"
+    )
     parser.add_argument("--out", help="write full JSON to this path")
     args = parser.parse_args(argv)
 
@@ -590,8 +631,7 @@ def main(argv=None):
 
     version = wait_for_server()
     if not version:
-        print(f"error: no Ollama server at {HOST}. Start it with: ollama serve",
-              file=sys.stderr)
+        print(f"error: no Ollama server at {HOST}. Start it with: ollama serve", file=sys.stderr)
         return 2
 
     digests = model_digests()
@@ -627,8 +667,9 @@ def main(argv=None):
 
     results = []
     for model in args.models:
-        results.append(measure_model(model, args.label, args.kv, idle_mb,
-                                     args.warm_runs, args.stream))
+        results.append(
+            measure_model(model, args.label, args.kv, idle_mb, args.warm_runs, args.stream)
+        )
 
     payload = {"machine": info, "results": results}
     print("\n" + HEADER)
