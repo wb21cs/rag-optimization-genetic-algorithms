@@ -7,6 +7,10 @@ __pycache__/
 dist/
 data/
 runs/
+corpus/data/
+corpus/build/
+corpus/out/
+.tools/
 .env
 config/local.toml
 laptop-*.json
