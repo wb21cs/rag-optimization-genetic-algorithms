@@ -15,7 +15,7 @@ measured separately.
 |---|---|---|---|
 | Laptop A | RTX 3050 Ti Laptop, 4 GB | ~4.0 GB, ~30 W cap | GA iteration (1.7B) |
 | Laptop B | GTX 1060, **3 GB** | **~1.5 GB for weights+KV** (Ollama reserves the rest) | GA iteration (1.7B + q8_0) |
-| Laptop C | Apple M2, 12 GB unified | ~12 GB shared with CPU | demo (deferred; model size TBD) |
+| Laptop C | Apple M2, **16 GB** unified | ~16 GB shared with CPU | demo (model size TBD) |
 
 The iteration model is the **1.7B** on Windows and Linux: it is the only model
 every machine can hold at 4096 ctx, and the GA loop must run the same model
@@ -23,7 +23,7 @@ everywhere for its numbers to mean anything. KV dtype is per machine — Linux
 fits f16, the 3 GB box needs q8_0 — and that difference has to be stated
 wherever the two machines' numbers are compared.
 
-The demo runs on the M2; its row is deferred until demo time.
+The demo runs on the M2; its rows are recorded below. The demo size is not decided.
 
 The 3 GB Windows card is the ceiling, and in practice it is tighter than 3 GB:
 Ollama places only ~1.5 GB of weights+KV on it and reserves the rest for the
@@ -137,7 +137,7 @@ rows record the warm-cache case, so treat 50.9 s as the true cold figure.
 
 ### Laptop C — Apple M2 (demo machine)
 
-12 GB unified memory shared with the CPU; Ollama runs Metal on M-series, so
+16 GB unified memory shared with the CPU; Ollama runs Metal on M-series, so
 there is no `nvidia-smi` and no `OMP_NUM_THREADS`. Residency still comes from
 `/api/ps`; VRAM peak/Δ are `n/a` on this machine.
 
@@ -167,7 +167,7 @@ ollama pull qwen3:1.7b
 python3 scripts/measure_stack.py --label "Laptop C - M2 Mac" --out laptop-c.json
 ```
 
-With 12 GB there is room for larger models than the pin (8B q4_K_M is ~5 GB).
+With 16 GB there is room for larger models than the pin (8B q4_K_M is ~5 GB).
 The demo size is **not decided**; measure the 4B here now and add the 8B only
 when the demo's quality/latency target is set. This ticket records capability,
 not the demo choice.
@@ -271,7 +271,11 @@ machine's idle baseline.
 | Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | f16 | 2448 | 5.2 | 370 | 1.80 | 1.49 | 5.2 | 42% | n/a | smoke-only |
 | Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2447 | 9.2 | 372 | 1.77 | 1.45 | 5.4 | 45% | n/a | smoke-only |
 | Laptop B — Windows, GTX 1060 3 GB | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2447 | 10.1 | 369 | 1.78 | 1.46 | 9.5 | 47% | n/a | smoke-only |
-| Laptop C — M2 Mac, 12 GB unified | — | — | deferred to demo time | — | — | n/a | n/a | — | — | n/a | — |
+| Laptop C — M2 Mac, 16 GB unified | qwen3:1.7b | f16 | 2449 | 50.3 | 610 | n/a | n/a | 1.5 | 100% | 4.13 | works |
+| Laptop C — M2 Mac, 16 GB unified | qwen3:4b-instruct-2507-q4_K_M | f16 | 2448 | 26.6 | 238 | n/a | n/a | 1.8 | 100% | 10.36 | works |
+| Laptop C — M2 Mac, 16 GB unified | qwen3:4b-instruct-2507-q4_K_M | q8_0 | 2449 | 23.7 | 232 | n/a | n/a | 2.0 | 100% | 10.61 | works |
+| Laptop C — M2 Mac, 16 GB unified | qwen3:4b-instruct-2507-q4_K_M | q4_0 | 2447 | 23.3 | 231 | n/a | n/a | 0.8 | 100% | 10.65 | works |
+| Laptop C — M2 Mac, 16 GB unified | qwen3:8b (q4_K_M) | f16 | 2451 | 9.7 | 97 | n/a | n/a | 4.1 | 100% | 25.59 | smoke-only |
 
 ### Reading Laptop A
 
@@ -311,6 +315,34 @@ absolute), keeping the rest for compute buffers and the desktop.
   context, different KV precision — say so wherever numbers from A and B are
   put side by side.
 
+### Reading Laptop C
+
+MacBook Air M2, 8 cores, **16 GB** unified (not 12 GB as first recorded),
+macOS 26.3.1. Measured with `--stream`, so these are the fleet's only TTFT
+numbers. **Ollama 0.40.19, not the 0.40.18 pin**: one patch release off;
+impact on throughput not checked. Peak/Δ VRAM are `n/a` (no `nvidia-smi`);
+residency is from `/api/ps`.
+
+* **4B at f16 KV**: 100% resident, 26.6 tok/s decode, 238 tok/s prefill,
+  1.8 s load. It is the only machine in the fleet that runs the 4B without KV
+  quantisation.
+* **TTFT**: ~10.4 s on the ~2.4k-token prompt for the 4B, 4.1 s for the
+  1.7B. No bar is defined for it.
+* **KV quantisation**: with Flash Attention, q8_0 and q4_0 run the 4B slightly
+  *slower* than f16 (23.7 / 23.3 tok/s vs 26.6). Nothing spills on 16 GB.
+* **8B**: 5.08 GB, 100% resident, 9.7 tok/s decode (below the ≥ 15 bar) and
+  ~25.6 s TTFT. The script's "spilled at f16 KV" fallback hint is generic and
+  does not apply here (nothing spilled).
+* **MLX (off-protocol, for reference only).** `mlx-lm` 0.32.2 with
+  `mlx-community/Qwen3-4B-Instruct-2507-4bit`, same prompts, chat template,
+  `num_predict` and greedy decoding: decode 27.8–30.3 tok/s (+10–15%), but
+  prefill 152–194 tok/s and TTFT 12.6–16.1 s (slower than Ollama on both).
+  Different 4-bit format from Q4_K_M, so not a like-for-like row.
+* Digests: `qwen3:1.7b` `8f68893c685c` and the 4B `0edcdef34593` match the
+  pin; `qwen3:8b` is `500a1f067a9f…` (not pinned).
+* A rerun of the 4B at f16 gave 25.4 tok/s / 235 tok/s / 10.5 s TTFT, so the
+  Ollama numbers are stable to within ~5%.
+
 ### Environment actually recorded
 
 Per machine, from the script's JSON (`machine` block):
@@ -324,7 +356,7 @@ A row is only reproducible if that block is in the issue comment with it.
 
 ## Known unknowns
 
-* **Mac GPU path.** Confirmed M2 (Metal, 12 GB unified), not an Intel Mac, so
+* **Mac GPU path.** Confirmed M2 (Metal, 16 GB unified), not an Intel Mac, so
   it is the fastest machine in the fleet and the demo host. Peak/Δ VRAM are
   `n/a` there — unified memory has no separate card to sample.
 * **Demo size.** Iteration is fixed at the 1.7B; the M2 demo can carry 4B or

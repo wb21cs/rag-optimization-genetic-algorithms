@@ -31,9 +31,10 @@ Practical arithmetic: one passage (~800–1,200 tokens with instructions) plus a
 inside the 1,000 RPD and 200K TPD ceilings. If you batch 5 passages per request (~5k tokens) you hit
 TPM in ~1.6 requests/min but finish in fewer calls; single-passage requests are simpler to filter.
 
-**Unverified:** whether Groq's terms permit generating a dataset from third-party documentation. Their
-"Your Data" page (<https://console.groq.com/docs/your-data>) is the place to check before committing;
-this document does not assert permission.
+**Verified 2026-12-04:** the Groq Services Agreement (§4.2, §8.1) states that Outputs are Customer Data,
+that Groq may not use Inputs or Outputs for training or fine-tuning unless the customer permits it, and
+that the customer retains IP rights in Inputs and Outputs. The generated questions may therefore be
+redistributed. Source: <https://console.groq.com/docs/legal/services-agreement>.
 
 ## Gemini API — free tier exists, numbers are account-specific
 
@@ -118,7 +119,7 @@ PostgreSQL ≈ 32%, Docker ≈ 19%, Git ≈ 14%) so no domain is starved.
 2. Record the exact model ID, the prompt hash, and the per-request count in the corpus manifest.
 3. **Filter aggressively, audit 5%, and report the audit** — that is what separates a usable synthetic
    dev set from a pile of answer-leaked questions.
-4. Keep local Qwen3-4B as the fallback if the terms check fails or the API is unavailable; budget an
+4. Keep local Qwen3-4B as the fallback if the API is unavailable; budget an
    afternoon and expect more copy-paste phrasing.
 
 ## Confidence / gaps
@@ -126,7 +127,6 @@ PostgreSQL ≈ 32%, Docker ≈ 19%, Git ≈ 14%) so no domain is starved.
 High: Groq free-plan RPM/RPD/TPM/TPD and org-level scope; OpenRouter 20 RPM / 50 vs 1,000 RPD /
 ≥10-credit threshold; Gemini's "limits are per project, not guaranteed, see AI Studio" policy.
 Medium: throughput arithmetic (depends on actual passage and question lengths).
-Low / unverified: whether either provider's terms permit generating and redistributing a question set
-derived from third-party documentation — check `console.groq.com/docs/your-data` and
-`ai.google.dev/gemini-api/terms` before the batch. Local throughput is an estimate from architecture,
+Low / unverified: Gemini's terms for generating and redistributing a question set; Groq's terms were
+verified 2026-12-04 (Services Agreement §4.2/§8.1). Local throughput is an estimate from architecture,
 not a benchmark.
