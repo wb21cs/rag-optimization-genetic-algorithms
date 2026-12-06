@@ -256,6 +256,59 @@ def test_groq_chat_parses_the_completion(monkeypatch):
     assert gen.groq_chat("key", "prompt") == '{"question": "q", "quote": "x"}'
 
 
+def test_groq_chat_sends_an_explicit_user_agent(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode()
+
+    seen = {}
+
+    def fake_urlopen(req, timeout):
+        seen["ua"] = req.get_header("User-agent") or ""
+        return FakeResponse()
+
+    monkeypatch.setattr(gen.request, "urlopen", fake_urlopen)
+    gen.groq_chat("key", "prompt")
+    assert seen["ua"]
+    assert "Python-urllib" not in seen["ua"]
+
+
+def test_accepted_candidates_handles_empty_ledgers(tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "WORK", tmp_path)
+    assert gen.accepted_candidates() == []
+
+
+def test_accepted_candidates_ids_are_per_section(tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "WORK", tmp_path)
+    rows = []
+    for index, domain in enumerate(("python", "postgres")):
+        rows.append(
+            {
+                "section_id": f"{domain}/doc{index}#sec",
+                "passage_id": f"{domain}/doc{index}#sec/1@h",
+                "domain": domain,
+                "question": f"How does tool {index} behave on input?",
+                "quote": "quote",
+                "support_span": [0, 5],
+                "status": "accepted",
+                "reasons": [],
+            }
+        )
+    (tmp_path / "main-ledger.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
+    out = gen.accepted_candidates()
+    assert len({row["id"] for row in out}) == 2
+    for row in out:
+        assert row["id"].endswith(hashlib.sha256(row["section_id"].encode()).hexdigest()[:10])
+
+
 def test_run_batch_writes_and_resumes_the_ledger(tmp_path, monkeypatch):
     monkeypatch.setattr(gen, "WORK", tmp_path)
     monkeypatch.setattr(gen, "api_key", lambda: "test-key")

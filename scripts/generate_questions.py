@@ -349,6 +349,9 @@ def groq_chat(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "Accept": "application/json",
+        # Cloudflare fronts Groq and rejects Python's default urllib agent
+        # (error 1010), so identify the tool explicitly.
+        "User-Agent": "ragopt-question-generator/0.1",
     }
     for attempt in range(retries + 1):
         req = request.Request(API_URL, data=payload, headers=headers, method="POST")
@@ -555,10 +558,10 @@ def accepted_candidates() -> list[dict]:
                 continue
             seen.add(row["section_id"])
             out.append(row)
-    out.sort(key=lambda row: row["section_id"])
-    badge = sha256_text(row["section_id"])[:10]
-    for row in out:
-        row["id"] = f"gen-{row['domain'][:2]}-{badge}"
+    out.sort(key=lambda item: item["section_id"])
+    for item in out:
+        badge = sha256_text(item["section_id"])[:10]
+        item["id"] = f"gen-{item['domain'][:2]}-{badge}"
     return out
 
 
@@ -625,7 +628,15 @@ def finalize(human_set: Path | None = None) -> dict:
         )
     candidates = accepted_candidates()
     if not candidates:
-        sys.exit("no accepted candidates; run main first")
+        attempts = len(read_jsonl(WORK / "main-ledger.jsonl")) + len(
+            read_jsonl(WORK / "topup-ledger.jsonl")
+        )
+        if attempts == 0:
+            sys.exit(
+                "the main ledger is empty, so no questions were generated; inspect "
+                "data/generation/main-errors.jsonl and rerun main"
+            )
+        sys.exit(f"none of the {attempts} attempts passed the filters; inspect the ledger reasons")
     before_dedupe = len(candidates)
     dropped_sections = 0
     if human_set is not None:

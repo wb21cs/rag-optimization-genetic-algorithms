@@ -356,9 +356,14 @@ else
   say "Ctrl-C is safe, and re-running this wizard continues where it stopped."
   if confirm "Start the main batch now?"; then
     if ! $PY "$GEN" main; then
-      warn "fewer than 600 accepted."
-      if confirm "Run the 4-passage top-up batch (up to 40 requests)?"; then
-        $PY "$GEN" topup --batches 40
+      if [[ "$(py_count data/generation/main-ledger.jsonl)" -eq 0 ]]; then
+        warn "no attempts completed; see data/generation/main-errors.jsonl"
+        note "Fix the cause, then re-run this wizard: stage 5 resumes."
+      else
+        warn "fewer than 600 accepted."
+        if confirm "Run the 4-passage top-up batch (up to 40 requests)?"; then
+          $PY "$GEN" topup --batches 40
+        fi
       fi
     fi
   else
@@ -369,6 +374,11 @@ pass_rate
 
 # ── 6. Finalize ────────────────────────────────────────────────────────────
 stage "Finalize: filters, dedupe, split, hashes"
+if [[ "$(py_count data/generation/main-ledger.jsonl)" -eq 0 ]]; then
+  warn "the main ledger is empty, so there is nothing to finalize."
+  note "Check data/generation/main-errors.jsonl, then re-run the wizard."
+  exit 1
+fi
 say "Applies the 8-gram, quote, length and duplicate filters, caps the domains,"
 say "splits 75/25 by domain, then writes eval/generated.jsonl + hashes + manifest."
 if [[ -f eval/questions.jsonl ]]; then
