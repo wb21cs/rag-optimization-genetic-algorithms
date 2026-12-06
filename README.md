@@ -68,6 +68,7 @@ src/ragopt/       package and console entry points
 tests/            unit tests
 config/           committed model lock; local overrides are ignored
 docs/             setup notes, research, ADRs, agent conventions
+eval/             generated dev/test questions, hashes and generation manifest
 scripts/          one-off operational scripts, not packaged
 data/             indexes and corpora (ignored)
 runs/             evaluation run records (ignored)
