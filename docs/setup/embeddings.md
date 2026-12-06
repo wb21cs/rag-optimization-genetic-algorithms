@@ -114,6 +114,9 @@ benchmark below uses one combined index because queries may target any domain.
   checkout), a one-passage platform difference.
 - Index: one combined index over the three built corpora, `IndexFlatIP`,
   `d=384`, float32, L2-normalised.
+- Run record: `runs/embedding-bench/sample5k/2026-12-06T22-17-06Z/manifest.json`
+  (git-ignored); passages file SHA-256
+  `c87e2ac45ac18b2c83cd006f2ccd97cf22dad64d9a5b7ee0df54f25cb59860ac`.
 
 ### Throughput and index
 
@@ -150,10 +153,12 @@ not help, and the eighth thread is hyperthreading, not a second physical core.
 
 ```sh
 # corpus first: see corpus/README.md
+# drop --stride/--sample to embed the full corpus
 OMP_NUM_THREADS=4 HF_HOME=.tools/hf-cache \
   .venv/bin/python scripts/embedding_benchmark.py \
     --passages corpus/out/passages.jsonl \
     --model bge-small-en-v1.5 --model all-MiniLM-L6-v2 \
+    --stride 5 --sample 5000 \
     --batch-size 32 --out runs/embedding-bench/2026-12-06
 ```
 
