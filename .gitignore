@@ -1,3 +1,12 @@
 __pycache__/
 *.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+data/
+runs/
+.env
+config/local.toml
 laptop-*.json
