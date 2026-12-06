@@ -198,6 +198,24 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
+# The shared library's open_url waits for the launcher to exit. Some desktops
+# never return from it (explorer.exe on WSL, xdg-open with no running browser),
+# which stalls the wizard before its first prompt. Detach it: the URL is
+# printed either way.
+open_url() {
+  local url="$1"
+  printf '  %s↗ opening%s %s\n' "$GREEN" "$RESET" "$url"
+  {
+    if   command -v wslview      >/dev/null 2>&1; then wslview "$url"
+    elif command -v explorer.exe >/dev/null 2>&1; then explorer.exe "$url"
+    elif command -v xdg-open     >/dev/null 2>&1; then xdg-open "$url"
+    elif command -v open         >/dev/null 2>&1; then open "$url"
+    else false; fi
+  } </dev/null >/dev/null 2>&1 &
+  disown 2>/dev/null || true
+  return 0
+}
+
 run_wizard() {
 
 TOTAL_STAGES=8
@@ -245,7 +263,7 @@ PY
 
 groq_ok() {
   local code
-  code=$(curl -s -o /dev/null -w '%{http_code}' \
+  code=$(curl -s --max-time 10 --connect-timeout 5 -o /dev/null -w '%{http_code}' \
     -H "Authorization: Bearer $GROQ_API_KEY" \
     "https://api.groq.com/openai/v1/models" 2>/dev/null || echo 000)
   printf '%s' "$code"
