@@ -4,10 +4,11 @@ School project: optimize a retrieval-augmented generation (RAG) pipeline with a
 genetic algorithm (GA) over four documentation corpora (Python, Docker,
 PostgreSQL, Git).
 
-The index, evaluation and model-check commands still parse their arguments and
-exit non-zero with `not implemented` until their pipeline tickets land. The
-fixed prompt renderer and its token-budget enforcement live in
-`src/ragopt/prompt.py`.
+The evaluation and model-check commands still parse their arguments and exit
+non-zero with `not implemented` until their pipeline tickets land. The fixed
+prompt renderer and its token-budget enforcement live in
+`src/ragopt/prompt.py`; `ragopt-index` builds the combined vector cache and the
+demo surfaces are described below.
 
 ## Setup
 
@@ -28,8 +29,10 @@ make test
 | Target | What it does | Artifacts |
 |---|---|---|
 | `make setup` | Sync the environment and dev tools | `.venv/` |
-| `make index [ARGS=...]` | Build retrieval indexes for one or all corpora | `data/index/` |
+| `make index [ARGS=...]` | Embed all passages into the combined vector cache (resumable) | `data/index/` |
 | `make eval CONFIG=... [SPLIT=dev]` | Score one pipeline config on one split | `runs/<run_id>/` |
+| `make demo [ARGS=...]` | Preflight, warm up and open the local Gradio demo | — |
+| `make demo-precompute` | Answer the 5 demo questions with the baseline config | `data/demo/` |
 | `make test` | Run pytest | — |
 | `make lint` | Check formatting and lint | — |
 | `make fmt` | Format and auto-fix lint | — |
@@ -37,6 +40,33 @@ make test
 
 `data/` and `runs/` are gitignored. Curated run records for the report are
 copied into `docs/`.
+
+## Demo
+
+The demo runs locally on the M2 with the demo model from `config/models.toml`
+(#6, #13). Both surfaces share one `answer()` path:
+
+```bash
+make corpus && make index          # once: corpus, then the BGE vector cache
+make demo-precompute               # once: frozen baseline answers
+make demo                          # http://127.0.0.1:7860, share=False
+uv run ragopt-ask "How do I limit how much memory a container can use?" --json
+```
+
+`ragopt-ask --json` prints the answer, citations, passages (`passage_id`,
+`title`, `score`, `used`), timings and `prompt_id` / `prompt_sha256`. Add
+`--fallback` to either command to use the iteration model `qwen3:1.7b`.
+
+Before starting, both commands check that Ollama is reachable, the model
+digest matches the lock and the corpus and index exist; `ragopt-demo` then
+answers one hidden warm-up question before opening the page. The five
+presentation questions live in `config/demo/questions.jsonl` and are never used
+in evaluation.
+
+`config/demo/demo.toml` picks the baseline and tuned pipeline configs. Until
+#41 freezes `config/pipeline/baseline.toml` and a GA winner exists, both point
+at `config/demo/provisional.toml` (512-token chunks, `k = 5`), so the genome
+diff is empty. Swap the paths there when they land.
 
 ## Machine configuration
 
