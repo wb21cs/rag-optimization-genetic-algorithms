@@ -97,14 +97,18 @@ content and signs off on it. The per-question provenance ledger (drafted vs.
 verified) lives with the drafts in `data/human-eval/`, which is git-ignored
 because it contains the quotes.
 
-**Verification is pending.** Until @S4afou confirms each question, treat the set
-as a candidate. The hash in `eval/questions.sha256` marks the *pre-verification*
-draft; re-freeze after verification so the committed hash covers the final text.
+**@S4afou verified all 150 questions on 2026-12-07** using the per-question
+checklist (kept with the drafts in `data/human-eval/`). @wb21cs's second-person
+cross-check is still pending; until it lands, treat the set as verified by the
+author of record but not yet cross-checked. If the cross-check changes any
+question, edit the draft, rebuild and re-freeze so the committed hash covers the
+final text.
 
 ## Second-person cross-check
 
-@S4afou reviews every question, then @wb21cs cross-checks as the second person
-(per the #5 resolution; @wb21cs arbitrates disagreements). For each question:
+@S4afou has reviewed every question; @wb21cs now cross-checks as the second
+person (per the #5 resolution; @wb21cs arbitrates disagreements). For each
+question:
 
 1. Read only `question` + `section_id` + `support_span`; open the span in the
    normalized document.
