@@ -38,6 +38,17 @@ ragopt-eval = "ragopt.cli.eval:main"
 ragopt-ask = "ragopt.cli.ask:main"
 ragopt-demo = "ragopt.cli.demo:main"
 
+# CPU-only torch on Linux/Windows; macOS keeps the PyPI wheel (no CPU index wheels).
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/ragopt"]
 
