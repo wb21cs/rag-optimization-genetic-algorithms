@@ -1,0 +1,4 @@
+# Eval JSONL is hashed byte-for-byte by `eval/*.sha256`. Pin LF so a Windows
+# checkout (core.autocrlf=true) keeps the same bytes the hash was taken over.
+eval/*.jsonl text eol=lf
+eval/*.sha256 text eol=lf

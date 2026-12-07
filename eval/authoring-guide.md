@@ -133,3 +133,7 @@ Fix the draft in `data/human-eval/drafts.jsonl`, rerun `build` â†’ `validate` â†
 Never edit the committed file directly: edit drafts, rebuild, re-freeze. Once
 this set is frozen, run `make generate-finalize HUMAN_SET=eval/questions.jsonl`
 so the generated set drops the human gold sections and is hashed in turn.
+
+The hashes cover the committed bytes (LF). `.gitattributes` pins
+`eval/*.jsonl` to `eol=lf`, so a Windows checkout with `core.autocrlf=true`
+keeps the same bytes and `sha256sum -c` / `Get-FileHash` still match.
