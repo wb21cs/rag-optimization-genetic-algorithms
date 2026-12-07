@@ -1,0 +1,18 @@
+# Demo wiring for ragopt-demo and ragopt-ask (#23).
+#
+# Until #42-#44 land, both sides run on the 12-passage fixture index. When they
+# do, point baseline at config/pipeline/baseline.toml and tuned at
+# config/pipeline/winner.toml (both read data/index/512/). Nothing else changes.
+baseline = "config/demo/fixture-baseline.toml"
+tuned = "config/demo/fixture-tuned.toml"
+
+# Five presentation questions. Never used in evaluation.
+questions = "config/demo/questions.jsonl"
+
+# Precomputed baseline answers (ragopt-demo --precompute-baseline). Git-ignored.
+baseline_answers = "data/demo/baseline-answers.json"
+
+# Ollama model roles from config/models.toml. The iteration model is the
+# demo-day fallback (--fallback).
+model_role = "demo"
+fallback_role = "iteration"

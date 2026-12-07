@@ -24,6 +24,9 @@ corpus = [
     "beautifulsoup4>=4.12,<5",
     "markdownify>=1.0,<2",
 ]
+demo = [
+    "gradio>=6.33,<7",
+]
 dev = [
     "pytest>=8,<10",
     "ruff>=0.9,<1",
@@ -32,6 +35,8 @@ dev = [
 [project.scripts]
 ragopt-index = "ragopt.cli.index:main"
 ragopt-eval = "ragopt.cli.eval:main"
+ragopt-ask = "ragopt.cli.ask:main"
+ragopt-demo = "ragopt.cli.demo:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ragopt"]

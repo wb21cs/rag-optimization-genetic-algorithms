@@ -1,0 +1,23 @@
+# Demo-only stand-in for the baseline. NOT the frozen baseline: #44 writes
+# config/pipeline/baseline.toml. Genome values are the #41 baseline
+# (512/0, top_k 10, candidate_depth 100, alpha 1.0 = dense only); the index is
+# the 12-passage fixture until #42 builds data/index/512/.
+name = "baseline (fixture)"
+tag = "fixture-baseline"
+
+[chunking]
+chunk_size = 512
+overlap = 0
+
+[retrieval]
+index = "tests/fixtures/demo-index"
+top_k = 10
+candidate_depth = 100
+alpha = 1.0
+rrf_k = 60
+
+[generation]
+num_ctx = 4096
+num_predict = 256
+temperature = 0.0
+seed = 42

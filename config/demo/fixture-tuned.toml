@@ -1,0 +1,23 @@
+# Demo-only placeholder for the tuned side. NOT a GA result: #43 writes
+# config/pipeline/winner.toml. The genome is an arbitrary point inside the #41
+# ranges, chosen only so the genome-diff and side-by-side panels have
+# something to show while building the demo.
+name = "hybrid placeholder (not a GA result)"
+tag = "fixture-tuned"
+
+[chunking]
+chunk_size = 512
+overlap = 0
+
+[retrieval]
+index = "tests/fixtures/demo-index"
+top_k = 5
+candidate_depth = 20
+alpha = 0.6
+rrf_k = 60
+
+[generation]
+num_ctx = 4096
+num_predict = 256
+temperature = 0.0
+seed = 42
