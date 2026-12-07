@@ -11,6 +11,9 @@ Usage:
         --model bge-small-en-v1.5 --model all-MiniLM-L6-v2 \
         --batch-size 32 --out runs/embedding-bench/2026-12-06
 
+Re-running the same command with the same ``--stamp`` resumes an interrupted
+build from ``vectors.partial.npy`` instead of re-embedding the corpus.
+
 The corpus, questions and runs directories are git-ignored.  This script does
 not need a GPU: the committed decision is CPU-only embeddings.
 """
@@ -352,6 +355,35 @@ def retrieval_metrics(
     }
 
 
+def encode_passages(
+    model: Any, texts: list[str], out_dir: Path, batch_size: int, chunk: int = 1000
+) -> tuple[np.ndarray, int]:
+    """Encode in checkpointed chunks so an interrupted build resumes, not restarts."""
+    checkpoint = out_dir / "vectors.partial.npy"
+    vectors: np.ndarray | None = None
+    start = 0
+    if checkpoint.exists():
+        cached = np.load(checkpoint, mmap_mode="r")
+        if cached.shape[0] <= len(texts):
+            start = int(cached.shape[0])
+            vectors = np.array(cached)
+            print(f"resuming {start}/{len(texts)} cached passage vectors", flush=True)
+    if vectors is None:
+        vectors = np.empty((len(texts), int(model.get_sentence_embedding_dimension())), np.float32)
+
+    for chunk_start in range(start, len(texts), chunk):
+        chunk_end = min(chunk_start + chunk, len(texts))
+        vectors[chunk_start:chunk_end] = model.encode(
+            texts[chunk_start:chunk_end],
+            batch_size=batch_size,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=True,
+        )
+        np.save(checkpoint, vectors[:chunk_end])
+    return vectors[: len(texts)], start
+
+
 def run_model(
     *,
     name: str,
@@ -378,14 +410,9 @@ def run_model(
         flush=True,
     )
 
+    out_dir.mkdir(parents=True, exist_ok=True)
     embed_started = time.perf_counter()
-    vectors = model.encode(
-        texts,
-        batch_size=batch_size,
-        normalize_embeddings=True,
-        convert_to_numpy=True,
-        show_progress_bar=True,
-    )
+    vectors, resumed_from = encode_passages(model, texts, out_dir, batch_size)
     embed_seconds = time.perf_counter() - embed_started
     vectors = np.asarray(vectors, dtype=np.float32)
     dim = int(vectors.shape[1])
@@ -396,7 +423,6 @@ def run_model(
     index.add(vectors)
     build_seconds = time.perf_counter() - build_started
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     index_path = out_dir / "index.faiss"
     faiss.write_index(index, str(index_path))
     np.save(out_dir / "vectors.npy", vectors)
@@ -433,7 +459,8 @@ def run_model(
         "tokens": lengths,
         "load_seconds": round(load_seconds, 2),
         "embed_seconds": round(embed_seconds, 2),
-        "passages_per_second": round(len(passages) / embed_seconds, 2),
+        "resumed_from_vectors": resumed_from,
+        "passages_per_second": round((len(passages) - resumed_from) / embed_seconds, 2),
         "index_build_seconds": round(build_seconds, 3),
         "index_type": "IndexFlatIP",
         "index_size_bytes": index_size_bytes(index_path),
@@ -457,6 +484,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--threads", type=int, default=int(os.environ.get("OMP_NUM_THREADS", "4")))
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--stamp",
+        help="run directory name under --out (default: current UTC time); pass the same "
+        "value again to resume an interrupted build from its vector checkpoint",
+    )
     parser.add_argument("--sample", type=int, default=0, help="use only the first N passages")
     parser.add_argument(
         "--stride",
@@ -514,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     names = args.model or list(CANDIDATES)
-    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
+    stamp = args.stamp or datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     root = args.out / stamp
     manifest = {
         "created_at": stamp,
