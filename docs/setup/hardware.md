@@ -15,7 +15,7 @@ measured separately.
 |---|---|---|---|
 | Laptop A | RTX 3050 Ti Laptop, 4 GB | ~4.0 GB, ~30 W cap | GA iteration (1.7B) |
 | Laptop B | GTX 1060, **3 GB** | **~1.5 GB for weights+KV** (Ollama reserves the rest) | GA iteration (1.7B + q8_0) |
-| Laptop C | Apple M2, **16 GB** unified | ~16 GB shared with CPU | demo (model size TBD) |
+| Laptop C | Apple M2, **16 GB** unified | ~16 GB shared with CPU | demo (4B, decided in #13) |
 
 The iteration model is the **1.7B** on Windows and Linux: it is the only model
 every machine can hold at 4096 ctx, and the GA loop must run the same model
@@ -23,7 +23,8 @@ everywhere for its numbers to mean anything. KV dtype is per machine — Linux
 fits f16, the 3 GB box needs q8_0 — and that difference has to be stated
 wherever the two machines' numbers are compared.
 
-The demo runs on the M2; its rows are recorded below. The demo size is not decided.
+The demo runs on the M2 with the 4B; its rows are recorded below, and #13 fixed
+the size.
 
 The 3 GB Windows card is the ceiling, and in practice it is tighter than 3 GB:
 Ollama places only ~1.5 GB of weights+KV on it and reserves the rest for the
@@ -39,7 +40,7 @@ rows are capacity evidence for the demo argument, not a training configuration.
 | Windows installer | `OllamaSetup.exe`, sha256 `ad2bb47aa969b21cf8dd81b2d9f9a6d5030270ed242ef55087118c37c510acc2` |
 | macOS archive | `Ollama-darwin.zip`, sha256 `1d990f4a8a76985c9defaa9a6ddd007556d117fd8ed586d7e9cbf25a6e9a4a23` |
 | Iteration model (Windows + Linux) | `qwen3:1.7b` → `qwen3:1.7b-q4_K_M` (library digest `8f68893c685c`, 1.4 GB) |
-| Demo candidate (M2) | `qwen3:4b-instruct-2507-q4_K_M` (library digest `0edcdef34593`, 2.5 GB); size undecided |
+| Demo model (M2) | `qwen3:4b-instruct-2507-q4_K_M` (library digest `0edcdef34593`, 2.5 GB), decided in #13 |
 | Context | 4096 tokens, fixed |
 | KV cache | f16 unless a row says otherwise |
 | Sampling | temperature 0, seed 42, `num_predict` 256 |
@@ -168,9 +169,8 @@ python3 scripts/measure_stack.py --label "Laptop C - M2 Mac" --out laptop-c.json
 ```
 
 With 16 GB there is room for larger models than the pin (8B q4_K_M is ~5 GB).
-The demo size is **not decided**; measure the 4B here now and add the 8B only
-when the demo's quality/latency target is set. This ticket records capability,
-not the demo choice.
+The 4B is the demo model (#13); the 8B row below is the evidence that excluded
+it, not a candidate. The demo's latency budget lives under "Demo budget".
 
 The 4B row on this machine is the one that matters for the demo; the 1.7B row
 keeps the fleet comparable.
@@ -235,6 +235,22 @@ three branches.
 All four pass → `works`. Anything else → `smoke-only`, with the failing
 checks listed. `smoke-only` is a usable result: it says the machine can run
 the pipeline but its numbers should not go in the report as representative.
+
+### Demo budget (M2)
+
+Fixed in #13, measured at the demo's worst case (~2.3k prompt tokens: 2000
+context + 200 system + 100 question). The prompt caps answers at 3 sentences,
+so ~80 output tokens is the realistic case; 256 is the `num_predict` ceiling.
+
+| Check | Bar | 1.7B | 4B | 8B |
+|---|---|---|---|---|
+| TTFT | ≤ 12 s | 3.9 s | 9.7 s | 24 s |
+| One question end-to-end | ≤ 20 s | ~6 s | ~13 s | ~34 s |
+| Three questions | ≤ 60 s | ~18 s | ~40 s | ~100 s |
+
+The 4B clears all three with margin; the 8B fails TTFT by 2× and does not
+enter the demo. The 1.7B remains the demo-day fallback. TTFT is dominated by
+prefill, so a longer prompt eats the margin first.
 
 ### Fallback ladder
 
@@ -331,8 +347,9 @@ residency is from `/api/ps`.
 * **KV quantisation**: with Flash Attention, q8_0 and q4_0 run the 4B slightly
   *slower* than f16 (23.7 / 23.3 tok/s vs 26.6). Nothing spills on 16 GB.
 * **8B**: 5.08 GB, 100% resident, 9.7 tok/s decode (below the ≥ 15 bar) and
-  ~25.6 s TTFT. The script's "spilled at f16 KV" fallback hint is generic and
-  does not apply here (nothing spilled).
+  ~25.6 s TTFT; excluded from the demo in #13 (24 s TTFT against a 12 s
+  budget). The script's "spilled at f16 KV" fallback hint is generic and does
+  not apply here (nothing spilled).
 * **MLX (off-protocol, for reference only).** `mlx-lm` 0.32.2 with
   `mlx-community/Qwen3-4B-Instruct-2507-4bit`, same prompts, chat template,
   `num_predict` and greedy decoding: decode 27.8–30.3 tok/s (+10–15%), but
@@ -359,8 +376,9 @@ A row is only reproducible if that block is in the issue comment with it.
 * **Mac GPU path.** Confirmed M2 (Metal, 16 GB unified), not an Intel Mac, so
   it is the fastest machine in the fleet and the demo host. Peak/Δ VRAM are
   `n/a` there — unified memory has no separate card to sample.
-* **Demo size.** Iteration is fixed at the 1.7B; the M2 demo can carry 4B or
-  8B. The size is undecided and deliberately out of this ticket.
+* **Demo size.** Iteration is fixed at the 1.7B; the M2 demo runs the 4B
+  (#13). The 8B was measured, fails the demo TTFT budget by 2×, and is
+  excluded; the 1.7B is the demo-day fallback.
 * **Fleet ceiling.** The 3 GB Windows box holds the 1.7B and nothing larger at
   4096 ctx. That is now a design constraint, not an open question.
 * **Windows VRAM overhead.** Measured: 322 MB idle, ~1.5 GB available for
