@@ -1,0 +1,29 @@
+# Frozen evaluation protocol. See docs/adr/0001-evaluation-protocol.md.
+# Any change here requires a new ADR superseding 0001. Every run manifest
+# records the SHA-256 of this file as eval_config_sha256.
+
+protocol_version = 1
+
+[fitness]
+ndcg_k = 10
+lambda = 0.01
+
+[guards]
+recall_k = 5
+baseline_tolerance_pp = 1.0
+
+[finalists]
+count = 10
+
+[bootstrap]
+method = "percentile"
+confidence = 0.95
+resamples = 10000
+seed = 20261204
+
+[report]
+decimals = 2
+overfit_gap_pp = 5.0
+
+[test]
+ledger = "eval/test-runs.jsonl"

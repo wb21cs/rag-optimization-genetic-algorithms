@@ -24,10 +24,27 @@ generation prompt. Versioned and hashed; not a genome gene.
 A versioned collection of source documents from one project, such as the Python
 or Docker documentation.
 
+## Section
+
+A heading-delimited part of one corpus document, identified by
+`<corpus>/<path>#<heading-slug>`. Gold labels name a section, never a passage ID.
+
 ## Passage
 
 The unit of text that is indexed and retrieved. A passage belongs to exactly one
-corpus and has a stable identifier.
+corpus and one section, has a stable identifier, and carries the character range
+that locates it in the normalized document.
+
+## Gold label
+
+The pair of section ID and support span that marks where a question's answer
+lives. It is chunking-independent.
+
+## Support span
+
+The `[start, end)` character range in the normalized document that holds the
+shortest phrase answering a question. A retrieved passage is relevant when it is
+in the gold section and its range overlaps this span.
 
 ## Index
 
@@ -41,13 +58,33 @@ per-genome results produced during it.
 
 ## Dev split
 
-The labelled questions the genetic algorithm is allowed to see. Fitness is
-computed on this split.
+The questions tagged `split: dev` in the human or generated evaluation set. The
+screening split is generated dev; the selection split is human dev.
+
+## Screening split
+
+The generated dev questions the genetic algorithm sees. Fitness is computed here
+during the search.
+
+## Selection split
+
+The human dev questions used to re-score the top finalists. Never used inside the
+genetic algorithm loop.
 
 ## Test split
 
-The held-out labelled questions used once, after selection, to report the final
-genome's score.
+The questions tagged `split: test` in the human or generated evaluation set. The
+human test split is scored once on the winner.
+
+## Generated test split
+
+The generated test questions scored once on the winner to measure the
+generated-vs-human gap. Never used for selection.
+
+## Finalist
+
+A genome that passed the screening guard and is re-scored on the selection split,
+competing for the single winner.
 
 ## Iteration model
 
