@@ -11,6 +11,9 @@ Usage:
         --model bge-small-en-v1.5 --model all-MiniLM-L6-v2 \
         --batch-size 32 --out runs/embedding-bench/2026-12-06
 
+Re-running the same command with the same ``--stamp`` resumes an interrupted
+build from ``vectors.partial.npy`` instead of re-embedding the corpus.
+
 The corpus, questions and runs directories are git-ignored.  This script does
 not need a GPU: the committed decision is CPU-only embeddings.
 """
@@ -113,7 +116,34 @@ def hardware(threads: int) -> dict[str, Any]:
     }
 
 
-def token_lengths(model: Any, texts: list[str], batch_size: int = 256) -> dict[str, Any]:
+def canonical_jsonl_bytes(items: list[dict[str, Any]]) -> bytes:
+    """The freeze canonicalisation from scripts/human_eval.py, so hashes match."""
+    return b"".join(
+        json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        for item in items
+    )
+
+
+def split_questions(path: Path, split: str) -> list[dict[str, Any]]:
+    return [item for item in read_jsonl(path) if item.get("split") == split]
+
+
+def expected_split_hash(path: Path, split: str) -> str | None:
+    """Read ``<hash>  <file>#split=<split>`` from the sibling .sha256 freeze file."""
+    sidecar = path.with_suffix(".sha256")
+    if not sidecar.exists():
+        return None
+    suffix = f"{path.name}#split={split}"
+    for line in sidecar.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == suffix:
+            return parts[0]
+    return None
+
+
+def token_lengths(
+    model: Any, texts: list[str], batch_size: int = 256
+) -> tuple[dict[str, Any], np.ndarray]:
     tokenizer = model.tokenizer
     lengths: list[int] = []
     for start in range(0, len(texts), batch_size):
@@ -132,7 +162,7 @@ def token_lengths(model: Any, texts: list[str], batch_size: int = 256) -> dict[s
         return int(ordered[min(len(ordered) - 1, max(0, round(q * (len(ordered) - 1))))])
 
     limit = int(model.max_seq_length)
-    return {
+    stats = {
         "n": len(lengths),
         "p50": percentile(0.50),
         "p95": percentile(0.95),
@@ -141,6 +171,7 @@ def token_lengths(model: Any, texts: list[str], batch_size: int = 256) -> dict[s
         "over_max_seq_length": int((ordered > limit).sum()),
         "fraction_over_max_seq_length": round(float((ordered > limit).mean()), 6),
     }
+    return stats, np.asarray(lengths, dtype=np.float32)
 
 
 def index_size_bytes(path: Path) -> int:
@@ -224,14 +255,71 @@ def relevance_map(
     return gold
 
 
+def question_scores(
+    ranked_rows: list[int],
+    gold_rows: set[int],
+    token_counts: np.ndarray,
+    char_counts: np.ndarray,
+    k: int = 10,
+) -> dict[str, float]:
+    """Metrics for one question, given its ranked passage rows."""
+    hits = [row in gold_rows for row in ranked_rows]
+    hits_5 = sum(1 for row in ranked_rows[:5] if row in gold_rows)
+
+    dcg = sum(1.0 / math.log2(rank + 2) for rank, hit in enumerate(hits) if hit)
+    ideal = sum(1.0 / math.log2(rank + 2) for rank in range(min(len(gold_rows), k)))
+    first = next((rank + 1 for rank, hit in enumerate(hits) if hit), None)
+
+    found = 0
+    average_precision = 0.0
+    for rank, row in enumerate(ranked_rows, start=1):
+        if row in gold_rows:
+            found += 1
+            average_precision += found / rank
+
+    return {
+        "recall@5": hits_5 / len(gold_rows),
+        "recall@10": sum(hits) / len(gold_rows),
+        "ndcg@10": dcg / ideal if ideal else 0.0,
+        "mrr@10": 1.0 / first if first else 0.0,
+        "map@10": average_precision / min(len(gold_rows), k),
+        "retrieved_tokens": float(sum(float(token_counts[row]) for row in ranked_rows)),
+        "retrieved_chars": float(sum(float(char_counts[row]) for row in ranked_rows)),
+    }
+
+
+def summarise(scores: list[dict[str, float]]) -> dict[str, Any]:
+    def mean(key: str) -> float:
+        return round(statistics.mean(score[key] for score in scores), 6) if scores else 0.0
+
+    def p95(key: str) -> float:
+        if not scores:
+            return 0.0
+        ordered = sorted(score[key] for score in scores)
+        return round(ordered[round(0.95 * (len(ordered) - 1))], 1)
+
+    return {
+        "recall@5": mean("recall@5"),
+        "recall@10": mean("recall@10"),
+        "ndcg@10": mean("ndcg@10"),
+        "mrr@10": mean("mrr@10"),
+        "map@10": mean("map@10"),
+        "retrieved_tokens_mean": mean("retrieved_tokens"),
+        "retrieved_tokens_p95": p95("retrieved_tokens"),
+        "retrieved_chars_mean": mean("retrieved_chars"),
+    }
+
+
 def retrieval_metrics(
     index: Any,
     model: Any,
     passages: list[dict[str, Any]],
     questions: list[dict[str, Any]],
+    token_counts: np.ndarray,
     k: int = 10,
 ) -> dict[str, Any]:
     gold = relevance_map(passages, questions)
+    char_counts = np.asarray([len(passage["text"]) for passage in passages], dtype=np.float32)
     query_vectors = model.encode(
         [question["question"] for question in questions],
         batch_size=32,
@@ -241,29 +329,60 @@ def retrieval_metrics(
     )
     _, ranked = index.search(np.asarray(query_vectors, dtype=np.float32), k)
 
-    recall, ndcg, mrr = [], [], []
+    # A question whose gold section is absent from this corpus build cannot be
+    # retrieved by any model; scoring it would only measure the missing build.
+    pooled: list[dict[str, float]] = []
+    per_domain: dict[str, list[dict[str, float]]] = defaultdict(list)
     for row, gold_rows in enumerate(gold):
-        hits = [int(candidate) in gold_rows for candidate in ranked[row]]
-        relevant_found = sum(hits)
-        recall.append(relevant_found / len(gold_rows) if gold_rows else 0.0)
-
-        dcg = sum(1.0 / math.log2(rank + 2) for rank, hit in enumerate(hits) if hit)
-        ideal = sum(1.0 / math.log2(rank + 2) for rank in range(min(len(gold_rows), k)))
-        ndcg.append(dcg / ideal if ideal else 0.0)
-
-        first = next((rank + 1 for rank, hit in enumerate(hits) if hit), None)
-        mrr.append(1.0 / first if first else 0.0)
-
-    def mean(values: list[float]) -> float:
-        return round(statistics.mean(values), 6) if values else 0.0
+        if not gold_rows:
+            continue
+        scores = question_scores(
+            [int(candidate) for candidate in ranked[row]], gold_rows, token_counts, char_counts, k
+        )
+        pooled.append(scores)
+        per_domain[str(questions[row].get("domain", "unknown"))].append(scores)
 
     return {
-        "n": len(questions),
         "k": k,
-        "recall@10": mean(recall),
-        "ndcg@10": mean(ndcg),
-        "mrr@10": mean(mrr),
+        "n_questions": len(questions),
+        "n_scored": len(pooled),
+        "n_dropped_no_gold": len(questions) - len(pooled),
+        **summarise(pooled),
+        "by_domain": {
+            domain: {"n": len(scores), **summarise(scores)}
+            for domain, scores in sorted(per_domain.items())
+        },
     }
+
+
+def encode_passages(
+    model: Any, texts: list[str], out_dir: Path, batch_size: int, chunk: int = 1000
+) -> tuple[np.ndarray, int]:
+    """Encode in checkpointed chunks so an interrupted build resumes, not restarts."""
+    checkpoint = out_dir / "vectors.partial.npy"
+    vectors: np.ndarray | None = None
+    start = 0
+    if checkpoint.exists():
+        cached = np.load(checkpoint)
+        if cached.shape[0] <= len(texts):
+            start = int(cached.shape[0])
+            vectors = np.empty((len(texts), cached.shape[1]), dtype=np.float32)
+            vectors[:start] = cached
+            print(f"resuming {start}/{len(texts)} cached passage vectors", flush=True)
+    if vectors is None:
+        vectors = np.empty((len(texts), int(model.get_sentence_embedding_dimension())), np.float32)
+
+    for chunk_start in range(start, len(texts), chunk):
+        chunk_end = min(chunk_start + chunk, len(texts))
+        vectors[chunk_start:chunk_end] = model.encode(
+            texts[chunk_start:chunk_end],
+            batch_size=batch_size,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=True,
+        )
+        np.save(checkpoint, vectors[:chunk_end])
+    return vectors[: len(texts)], start
 
 
 def run_model(
@@ -275,7 +394,7 @@ def run_model(
     threads: int,
     out_dir: Path,
     query_limit: int,
-    questions: list[dict[str, Any]] | None,
+    question_sets: list[dict[str, Any]],
 ) -> dict[str, Any]:
     from sentence_transformers import SentenceTransformer
 
@@ -285,21 +404,16 @@ def run_model(
     load_seconds = time.perf_counter() - started
 
     texts = [passage["text"] for passage in passages]
-    lengths = token_lengths(model, texts)
+    lengths, token_counts = token_lengths(model, texts)
     print(
         f"{name}: {len(texts)} passages, tokens p50={lengths['p50']} p95={lengths['p95']} "
         f"max={lengths['max']}, over {model.max_seq_length}: {lengths['over_max_seq_length']}",
         flush=True,
     )
 
+    out_dir.mkdir(parents=True, exist_ok=True)
     embed_started = time.perf_counter()
-    vectors = model.encode(
-        texts,
-        batch_size=batch_size,
-        normalize_embeddings=True,
-        convert_to_numpy=True,
-        show_progress_bar=True,
-    )
+    vectors, resumed_from = encode_passages(model, texts, out_dir, batch_size)
     embed_seconds = time.perf_counter() - embed_started
     vectors = np.asarray(vectors, dtype=np.float32)
     dim = int(vectors.shape[1])
@@ -310,7 +424,6 @@ def run_model(
     index.add(vectors)
     build_seconds = time.perf_counter() - build_started
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     index_path = out_dir / "index.faiss"
     faiss.write_index(index, str(index_path))
     np.save(out_dir / "vectors.npy", vectors)
@@ -319,16 +432,18 @@ def run_model(
     prefixed = [config["query_prefix"] + query for query in queries]
     latency = query_latency_ms(model, index, prefixed)
 
-    metrics = None
-    if questions:
+    metrics: dict[str, Any] = {}
+    for question_set in question_sets:
         prepared = [
             {
                 **question,
                 "question": config["query_prefix"] + question["question"],
             }
-            for question in questions
+            for question in question_set["questions"]
         ]
-        metrics = retrieval_metrics(index, model, passages, prepared)
+        metrics[question_set["id"]] = retrieval_metrics(
+            index, model, passages, prepared, token_counts
+        )
 
     record = {
         "model": name,
@@ -345,13 +460,14 @@ def run_model(
         "tokens": lengths,
         "load_seconds": round(load_seconds, 2),
         "embed_seconds": round(embed_seconds, 2),
-        "passages_per_second": round(len(passages) / embed_seconds, 2),
+        "resumed_from_vectors": resumed_from,
+        "passages_per_second": round((len(passages) - resumed_from) / embed_seconds, 2),
         "index_build_seconds": round(build_seconds, 3),
         "index_type": "IndexFlatIP",
         "index_size_bytes": index_size_bytes(index_path),
         "index_size_mb": round(index_size_bytes(index_path) / (1024 * 1024), 2),
         "query_latency": latency,
-        "retrieval": metrics,
+        "retrieval": metrics or None,
     }
     write_json(out_dir / "run.json", record)
     return record
@@ -369,6 +485,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--threads", type=int, default=int(os.environ.get("OMP_NUM_THREADS", "4")))
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--stamp",
+        help="run directory name under --out (default: current UTC time); pass the same "
+        "value again to resume an interrupted build from its vector checkpoint",
+    )
     parser.add_argument("--sample", type=int, default=0, help="use only the first N passages")
     parser.add_argument(
         "--stride",
@@ -377,7 +498,17 @@ def main(argv: list[str] | None = None) -> int:
         help="take every Nth passage before sampling (default: 1, all passages)",
     )
     parser.add_argument("--queries", type=int, default=200)
-    parser.add_argument("--questions", type=Path, help="labelled questions JSONL (optional)")
+    parser.add_argument(
+        "--questions",
+        type=Path,
+        action="append",
+        help="labelled questions JSONL; repeatable, one metrics block per file",
+    )
+    parser.add_argument(
+        "--split",
+        default="dev",
+        help="question split scored by the retrieval metrics (default: dev)",
+    )
     args = parser.parse_args(argv)
 
     passages = read_jsonl(args.passages)
@@ -385,17 +516,44 @@ def main(argv: list[str] | None = None) -> int:
         passages = passages[:: args.stride]
     if args.sample:
         passages = passages[: args.sample]
-    questions = read_jsonl(args.questions) if args.questions else None
+
+    question_sets: list[dict[str, Any]] = []
+    for path in args.questions or []:
+        items = split_questions(path, args.split)
+        split_hash = hashlib.sha256(canonical_jsonl_bytes(items)).hexdigest()
+        expected = expected_split_hash(path, args.split)
+        if expected is not None and expected != split_hash:
+            raise SystemExit(
+                f"{path.name}#split={args.split} does not match its frozen hash: "
+                f"expected {expected}, computed {split_hash}"
+            )
+        if expected is not None:
+            print(
+                f"{path.name}#split={args.split}: frozen hash verified ({split_hash})", flush=True
+            )
+        question_sets.append(
+            {
+                "id": f"{path.stem}#split={args.split}",
+                "questions": items,
+                "record": {
+                    "path": str(path),
+                    "split": args.split,
+                    "n": len(items),
+                    "file_sha256": file_sha256(path),
+                    "split_sha256": split_hash,
+                    "frozen_match": None if expected is None else True,
+                },
+            }
+        )
 
     names = args.model or list(CANDIDATES)
-    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
+    stamp = args.stamp or datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     root = args.out / stamp
     manifest = {
         "created_at": stamp,
         "passages": str(args.passages),
         "passages_sha256": file_sha256(args.passages),
-        "questions": str(args.questions) if args.questions else None,
-        "questions_sha256": file_sha256(args.questions) if args.questions else None,
+        "question_sets": [question_set["record"] for question_set in question_sets],
         "batch_size": args.batch_size,
         "threads": args.threads,
         "sample": args.sample,
@@ -414,7 +572,7 @@ def main(argv: list[str] | None = None) -> int:
             threads=args.threads,
             out_dir=root / name,
             query_limit=args.queries,
-            questions=questions,
+            question_sets=question_sets,
         )
         manifest["results"].append(
             {
@@ -440,6 +598,13 @@ def main(argv: list[str] | None = None) -> int:
             f"query p95 {record['query_latency']['p95_ms']} ms",
             flush=True,
         )
+        for set_id, metrics in (record["retrieval"] or {}).items():
+            print(
+                f"{name} [{set_id}]: n={metrics['n_scored']}/{metrics['n_questions']} "
+                f"nDCG@10={metrics['ndcg@10']} recall@10={metrics['recall@10']} "
+                f"MRR@10={metrics['mrr@10']} tokens={metrics['retrieved_tokens_mean']}",
+                flush=True,
+            )
 
     write_json(root / "manifest.json", manifest)
     print(f"wrote {root / 'manifest.json'}", flush=True)
