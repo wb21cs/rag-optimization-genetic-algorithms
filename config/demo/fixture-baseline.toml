@@ -1,7 +1,8 @@
-# Demo-only stand-in for the baseline. NOT the frozen baseline: #44 writes
-# config/pipeline/baseline.toml. Genome values are the #41 baseline
-# (512/0, top_k 10, candidate_depth 100, alpha 1.0 = dense only); the index is
-# the 12-passage fixture until #42 builds data/index/512/.
+# Demo-only stand-in for the baseline. NOT the frozen baseline:
+# config/pipeline/baseline.toml is the real one (512/0 on data/index/512/).
+# Genome values are the #41 baseline (512/0, top_k 10, candidate_depth 100,
+# alpha 1.0 = dense only); the index is the 12-passage fixture so the demo runs
+# without the full corpus.
 name = "baseline (fixture)"
 tag = "fixture-baseline"
 

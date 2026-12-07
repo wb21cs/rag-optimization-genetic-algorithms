@@ -1,0 +1,24 @@
+# Frozen baseline for ADR 0001. Scored once per dev split at protocol start;
+# never re-scored. Genome values are the #41 baseline: 512/0 chunks, top_k 10,
+# candidate_depth 100, dense-only fusion. Model, prompt and tokenizer pins live
+# in config/models.toml and config/prompts/rag_v1.toml.
+
+name = "baseline"
+tag = "baseline"
+
+[chunking]
+chunk_size = 512
+overlap = 0
+
+[retrieval]
+index = "data/index/512"
+top_k = 10
+candidate_depth = 100
+alpha = 1.0
+rrf_k = 60
+
+[generation]
+num_ctx = 4096
+num_predict = 256
+temperature = 0.0
+seed = 42

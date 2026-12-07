@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from ragopt.cli import eval as eval_cli
@@ -20,7 +22,22 @@ def test_help_prints_usage_and_exits_zero(command, prog, capsys) -> None:
     assert f"usage: {prog}" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("command", "prog"), COMMANDS)
-def test_command_exits_non_zero_as_not_implemented(command, prog, capsys) -> None:
-    assert command.main([]) == 2
-    assert f"{prog}: not implemented" in capsys.readouterr().err
+def test_index_reports_a_missing_corpus(tmp_path: Path, capsys) -> None:
+    code = index_cli.main(
+        [
+            "--passages",
+            str(tmp_path / "missing.jsonl"),
+            "--out",
+            str(tmp_path / "index"),
+        ]
+    )
+
+    assert code == 2
+    assert "corpus output missing" in capsys.readouterr().err
+
+
+def test_eval_reports_a_missing_baseline_config(tmp_path: Path, capsys) -> None:
+    code = eval_cli.main(["--config", str(tmp_path / "missing.toml")])
+
+    assert code == 2
+    assert "ragopt-eval:" in capsys.readouterr().err

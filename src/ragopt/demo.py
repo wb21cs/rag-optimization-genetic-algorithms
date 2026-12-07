@@ -154,8 +154,7 @@ class DemoRuntime:
         )
 
     def warm_up(self) -> AnswerResult:
-        """Load the encoder, both indexes, BM25, tokenizer and LLM with one hidden question."""
+        """Load the encoder, both indexes, tokenizer and LLM with one hidden question."""
         for config in (self.baseline, self.tuned):
             self.retrieve(WARM_UP_QUESTION, config)
-            _ = self.retriever(config).bm25
         return self.ask(WARM_UP_QUESTION)

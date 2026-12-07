@@ -1,6 +1,6 @@
 # Demo wiring for ragopt-demo and ragopt-ask (#23).
 #
-# Until #42-#44 land, both sides run on the 12-passage fixture index. When they
+# Until #43-#44 land, both sides run on the 12-passage fixture index. When they
 # do, point baseline at config/pipeline/baseline.toml and tuned at
 # config/pipeline/winner.toml (both read data/index/512/). Nothing else changes.
 baseline = "config/demo/fixture-baseline.toml"

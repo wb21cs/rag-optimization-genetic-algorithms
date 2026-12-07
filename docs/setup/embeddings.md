@@ -84,12 +84,13 @@ small and fast; there is
 no k-means, no `nlist`/`nprobe`, and therefore none of FAISS's training
 nondeterminism. A query is a single matrix-vector product.
 
-The vector cache key is
-`sha256(corpus texts) + model + revision + max_seq_length + normalisation + dtype`.
-A key mismatch rebuilds; a match reuses `embeddings-<key>.npy` and rebuilds the
-FAISS index from it (seconds). The index itself is not the cache: it is
-derived. The benchmark writes `vectors.npy` and `index.faiss` per run; the
-`make index` implementation will use this key under `data/index/`.
+The index cache key is
+`sha256(corpus texts) + chunking + model + revision + max_seq_length +
+normalisation + dtype + index type + metric`. `make index` writes
+`data/index/512/passages.jsonl`, `vectors.npy`, `index.faiss` and
+`manifest.json`; the manifest's `index_key` is the cache key. A key mismatch
+rebuilds, a match reuses the artifacts, and `vectors.partial.npy` lets an
+interrupted embedding build resume. The FAISS index is derived, not the cache.
 
 Whether the final pipeline keeps one combined index over all four corpora or
 one index per domain is a separate decision, still in the map's fog. The
