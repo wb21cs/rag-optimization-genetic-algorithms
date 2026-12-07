@@ -17,7 +17,7 @@ retrieval metrics. Decision recorded by issue #8.
 | Query prefix | `Represent this sentence for searching relevant passages: ` (queries only) |
 | Device | CPU, float32 |
 | Batch size | 32 |
-| `OMP_NUM_THREADS` | 4 on Laptop B (physical cores); per machine, recorded in the run record |
+| `OMP_NUM_THREADS` | 4 (Laptop B's physical cores; used on both laptops for comparability), recorded in the run record |
 | Index | FAISS `IndexFlatIP`, `d=384`, `metric=inner_product`, no training, no seed |
 | Vector cache | `data/index/`, keyed by corpus hash + model + revision + `max_seq_length` + normalisation |
 
@@ -34,22 +34,21 @@ enough for CPU, and widely used. The deciding difference on this corpus is the
 input window.
 
 Chunks were cut at **512 tokens at 4 characters/token**, but technical prose
-and code tokenise denser than 4 characters/token. Over the **24,816 passages**
-built on this machine (Python, Docker and Git; see the corpus note below), the
-BGE tokenizer sees:
+and code tokenise denser than 4 characters/token. Over the **31,939 passages**
+of the committed four-corpus build, the BGE tokenizer sees:
 
 | Statistic | Value |
 |---|---|
-| Mean tokens per passage | 236.1 |
-| p50 | 174 |
-| p95 | 569 |
-| p99 | 676 |
+| Mean tokens per passage | 239.8 |
+| p50 | 183 |
+| p95 | 567 |
+| p99 | 685 |
 | Maximum | 1,182 |
-| Passages longer than 512 tokens | 2,720 (11.0%) |
-| Passages longer than 256 tokens | 9,688 (39.0%) |
+| Passages longer than 512 tokens | 3,326 (10.4%) |
+| Passages longer than 256 tokens | 13,018 (40.8%) |
 
 `bge-small-en-v1.5` truncates at 512; `all-MiniLM-L6-v2` truncates at **256**,
-so MiniLM cannot see the tail of 39% of the corpus. BGE also has the
+so MiniLM cannot see the tail of 41% of the corpus. BGE also has the
 better published retrieval score: its model card reports **51.68** average
 nDCG@10 over MTEB's 15 retrieval datasets
 ([model card](https://huggingface.co/BAAI/bge-small-en-v1.5)). MiniLM's card
@@ -58,7 +57,7 @@ faster and still offers good quality"
 ([SBERT docs](https://sbert.net/docs/sentence_transformer/pretrained_models.html)).
 
 The 256-token ceiling is a corpus-level handicap, not a tuning detail: the
-model literally cannot embed the second half of 39% of passages. BGE wins on
+model literally cannot embed the second half of 41% of passages. BGE wins on
 quality per unit of context; the throughput difference is a one-off cost, paid
 once per corpus and cached.
 
@@ -80,8 +79,8 @@ The embedding build is the slow part; query encoding is milliseconds.
 ## Index and cache
 
 `IndexFlatIP` over L2-normalised vectors gives exact cosine search. At
-24,816 × 384 float32 the vectors are ~36 MiB (the committed four-corpus target
-of 31,939 passages is ~47 MiB), so an exact index is small and fast; there is
+31,939 × 384 float32 the vectors are 46.79 MiB (measured), so an exact index is
+small and fast; there is
 no k-means, no `nlist`/`nprobe`, and therefore none of FAISS's training
 nondeterminism. A query is a single matrix-vector product.
 
@@ -100,25 +99,28 @@ benchmark below uses one combined index because queries may target any domain.
 
 ### Environment
 
-- Laptop B: Intel i7-6700HQ (4 cores / 8 threads), 16 GB RAM, Windows 10,
-  CPU-only PyTorch, `OMP_NUM_THREADS=4`.
-- Package versions: `torch 2.15.0+cpu`, `sentence-transformers 6.3.0`,
+- Throughput rows: Laptop B, Intel i7-6700HQ (4 cores / 8 threads), 16 GB RAM,
+  Windows 10, CPU-only PyTorch, `OMP_NUM_THREADS=4`.
+- Dev-set retrieval rows: Laptop A, AMD Ryzen 7 4800H (8 cores / 16 threads),
+  16 GB RAM, Linux, `OMP_NUM_THREADS=4`, CPU device forced (`torch` reports the
+  RTX 3050 Ti as available, but the benchmark does not use it).
+- Package versions: `torch 2.15.0`, `sentence-transformers 6.3.0`,
   `transformers 5.26.0`, `faiss-cpu 1.16.0`, `numpy 2.5.5`.
-- Corpus: the Windows build of the pinned sources, **24,816 passages / 1,795
-  documents** (Python 8,546, Docker 13,133, Git 3,137). PostgreSQL (7,122
-  passages in the committed manifest) was not built on this machine: the
-  DocBook `xsltproc` chunking step is pathological here (one chunk after
-  several minutes, CPU-bound). That is a build-host limitation, not a corpus
-  decision; the Linux build from #15 remains the four-corpus reference. Docker
-  again produced 13,133 rather than 13,134 passages (same Hugo version, LF
-  checkout), a one-passage platform difference. The dev-set run below uses a
-  later build of the same corpus that adds a partial PostgreSQL tree (26,923
-  passages).
-- Index: one combined index over the three built corpora, `IndexFlatIP`,
-  `d=384`, float32, L2-normalised.
-- Run record: `runs/embedding-bench/sample5k/2026-12-06T22-17-06Z/manifest.json`
-  (git-ignored); passages file SHA-256
-  `c87e2ac45ac18b2c83cd006f2ccd97cf22dad64d9a5b7ee0df54f25cb59860ac`.
+- Corpus: the full Linux build of the four pinned sources, **31,939 passages /
+  2,927 documents** (Python 8,546, Docker 13,134, PostgreSQL 7,122, Git 3,137).
+  This is the committed reference. The earlier Windows build had 24,816
+  passages / 1,795 documents because the PostgreSQL DocBook build did not
+  complete there; its sample throughput numbers are kept below.
+- Index: one combined index over all four corpora, `IndexFlatIP`, `d=384`,
+  float32, L2-normalised.
+- Run records:
+  `runs/embedding-bench/sample5k/2026-12-06T22-17-06Z/manifest.json` for the
+  sample throughput and
+  `runs/embedding-bench/frozen-dev-linux/2026-12-07/manifest.json` for the dev
+  sets (git-ignored); the latter's passages file SHA-256 is
+  `4a44b7bc38973a19bd1c1e4113e1e06f81d3c93e46f20f376f635ab549379cb7`, and the
+  script's canonical corpus hash is
+  `626cc4fa85c10424960bfdc62080a4cc42c30a22f8f0738838002dc06afefaf1`.
 
 ### Throughput and index
 
@@ -128,12 +130,13 @@ benchmark below uses one combined index because queries may target any domain.
 | `all-MiniLM-L6-v2` | 256 | 32 | 4 | 21.86 | 18.9 min | 0.01 s | 36.4 MiB | 5.69 ms | 8.92 ms |
 
 Throughput is measured on a 4,964-passage stratified sample (every fifth
-passage) of the 24,816 built passages; embed time and index size are
+passage) of the 24,816 Windows-built passages; embed time and index size are
 extrapolated to 24,816. Query latency is measured on a full-size synthetic
 `IndexFlatIP` (24,816 × 384 float32, 200 queries); search time depends on the
 index size and dimension, not on the vector values, and excludes query
-encoding (milliseconds). At the committed 31,939-passage target, multiply embed
-time and index size by 1.29 (both are linear in the passage count).
+encoding (milliseconds). The full-corpus Linux run below measured BGE directly
+on all 31,939 passages: **11.91 passages/s (44.7 min)** and a **46.79 MiB**
+index, on Laptop A. Both scale linearly with the passage count.
 
 ### Batch and thread sweep
 
@@ -153,21 +156,22 @@ not help, and the eighth thread is hyperthreading, not a second physical core.
 
 ### Retrieval on the frozen dev sets
 
-Run on 2026-12-07 against the built corpus and both frozen dev splits
-(ticket #27). This is the measurement #8 could not make: the choice was pinned
-on the input window and published quality, and now it is checked on labelled
-questions.
+Run on 2026-12-07 against the full four-corpus Linux build and both frozen dev
+splits (ticket #37). #27 could only make this measurement on the Windows build
+with a partial PostgreSQL tree; this run reproduces the generated-dev table at
+the committed 31,939 passages and closes the absolute-value caveat.
 
 **Inputs, all hashed and recorded in the run record:**
 
 | Thing | Value |
 |---|---|
-| Corpus | `corpus/out/passages.jsonl`, 26,923 passages, SHA-256 `e53dd0f6a2084594f8674ba7ae9b608c01ebf3dbef24e415d886efc3cd5ba722` |
-| Corpus composition | Docker 13,133 · Python 8,546 · Git 3,137 · PostgreSQL 2,107 (partial Windows build, see the note below) |
+| Corpus | `corpus/out/passages.jsonl`, 31,939 passages, file SHA-256 `4a44b7bc38973a19bd1c1e4113e1e06f81d3c93e46f20f376f635ab549379cb7`, canonical corpus SHA-256 `626cc4fa85c10424960bfdc62080a4cc42c30a22f8f0738838002dc06afefaf1` |
+| Corpus composition | Python 8,546 · Docker 13,134 · PostgreSQL 7,122 · Git 3,137 |
 | Generated dev | `eval/generated.jsonl#split=dev`, 663 questions, SHA-256 `a8280d96dcb957cd8ba1a2819c157860592aab0a19b17c76d863d6a05a4fdfdf` |
-| Human dev | `eval/questions.jsonl#split=dev`, 100 questions, SHA-256 `8b90615353a6ead2b76aab77eaadd06f8dde17fa2942c64799dc2d6a735de70d` |
-| Index | one combined `IndexFlatIP`, `d=384`, 39.4 MiB, built per model |
-| Run record | `runs/embedding-bench/frozen-dev/2026-12-07/manifest.json` (git-ignored) |
+| Human dev | `eval/questions.jsonl#split=dev`, 100 questions, SHA-256 `8b90615353a6ead2b76aab77eaadd06f8dde17fa2942c64799dc2d6a735de70d` — 99 scored, see the note below |
+| Index | one combined `IndexFlatIP`, `d=384`, 46.79 MiB, built per model |
+| Machine | Laptop A, Ryzen 7 4800H, 16 GB, Linux, CPU float32 |
+| Run record | `runs/embedding-bench/frozen-dev-linux/2026-12-07/manifest.json` (git-ignored) |
 
 The script verifies each split's hash against its committed `.sha256` before
 scoring and refuses to run on a mismatch; both matched.
@@ -178,67 +182,70 @@ identically MRR@10; nDCG@10 is the fitness metric. Retrieved tokens are counted
 with each model's own tokenizer, so compare the tokenizer-free character column
 across models.
 
-Generated dev, the GA screening set — **n = 533 of 663** scored:
+Generated dev, the GA screening set — **n = 663 of 663** scored:
 
 | Model | `max_seq` | recall@5 | recall@10 | nDCG@10 | MRR@10 | retrieved chars | retrieved tokens |
 |---|---|---|---|---|---|---|---|
-| `bge-small-en-v1.5` | 512 | **0.811** | **0.878** | **0.738** | **0.693** | 11,437 | 2,992 |
-| `all-MiniLM-L6-v2` | 256 | 0.767 | 0.827 | 0.666 | 0.614 | 10,456 | 2,715 |
+| `bge-small-en-v1.5` | 512 | **0.815** | **0.881** | **0.745** | **0.702** | 11,268 | 2,909 |
+| `all-MiniLM-L6-v2` | 256 | 0.759 | 0.833 | 0.667 | 0.614 | 10,133 | 2,599 |
 
-Human dev, the finalist re-score set — **n = 100**:
+Human dev, the finalist re-score set — **n = 99 of 100** scored:
 
 | Model | `max_seq` | recall@5 | recall@10 | nDCG@10 | MRR@10 | retrieved chars | retrieved tokens |
 |---|---|---|---|---|---|---|---|
-| `bge-small-en-v1.5` | 512 | **0.810** | **0.850** | **0.700** | **0.651** | 10,974 | 2,872 |
-| `all-MiniLM-L6-v2` | 256 | 0.690 | 0.770 | 0.593 | 0.536 | 10,180 | 2,612 |
+| `bge-small-en-v1.5` | 512 | **0.788** | **0.828** | **0.688** | **0.642** | 10,994 | 2,852 |
+| `all-MiniLM-L6-v2` | 256 | 0.657 | 0.748 | 0.572 | 0.516 | 9,941 | 2,544 |
 
 nDCG@10 by domain (same runs):
 
 | Split | Domain | n | `bge-small-en-v1.5` | `all-MiniLM-L6-v2` |
 |---|---|---|---|---|
 | generated | Docker | 124 | **0.703** | 0.617 |
-| generated | Git | 89 | **0.760** | 0.712 |
-| generated | PostgreSQL | 84 | **0.782** | 0.744 |
-| generated | Python | 236 | **0.732** | 0.646 |
+| generated | Git | 89 | **0.756** | 0.711 |
+| generated | PostgreSQL | 214 | **0.782** | 0.703 |
+| generated | Python | 236 | **0.730** | 0.644 |
 | human | Docker | 25 | **0.708** | 0.579 |
-| human | Git | 25 | **0.671** | 0.636 |
-| human | PostgreSQL | 25 | **0.773** | 0.600 |
-| human | Python | 25 | **0.648** | 0.557 |
+| human | Git | 25 | **0.671** | 0.616 |
+| human | PostgreSQL | 24 | **0.737** | 0.549 |
+| human | Python | 25 | **0.636** | 0.542 |
 
 **The pin is confirmed; #8 is not reopened.** BGE leads on nDCG@10, MRR@10 and
-recall@5 in all eight domain-by-split cells, and on nDCG@10 by +7.2 pp on the
-generated dev set and +10.7 pp on the human dev set. MiniLM edges recall@10 on
-two cells only (Git +1.1 pp and PostgreSQL +1.2 pp, generated split) while
-ranking worse; the human set shows no such exception. The window is the
-mechanism: at 512 tokens BGE truncates 11.0% of passages, at 256 tokens MiniLM
-truncates 40.9%.
+recall@5 in all eight domain-by-split cells, and on nDCG@10 by +7.8 pp on the
+663-question generated dev set and +11.6 pp on the 99 scorable human-dev
+questions. MiniLM edges recall@10 on one cell only (generated Git, +1.1 pp)
+while ranking worse; the human set shows no such exception. The window is the
+mechanism: at 512 tokens BGE truncates 10.4% of passages, at 256 tokens MiniLM
+truncates 40.8%.
 
-The cost side does not change the answer. BGE retrieves ~9% more characters
-(11,437 vs 10,456 on generated dev), which under the frozen penalty of
+The cost side does not change the answer. BGE retrieves 11.2% more characters
+(11,268 vs 10,133 on generated dev), which under the frozen penalty of
 `0.01 × retrieved_tokens/1000` is worth about 0.003 nDCG — two orders of
-magnitude below the 0.07–0.11 nDCG gap it buys. Query latency is identical
-within noise (p50 5.38 ms, p95 5.91 ms for both) because the search is
-index-bound, not model-bound; the model only changes the one-off build.
+magnitude below the 0.078 nDCG gap it buys. Query latency is single-digit
+milliseconds for both (BGE p50 2.41 / p95 2.52 ms; MiniLM 2.66 / 3.24 ms)
+because the search is index-bound, not model-bound; the model only changes the
+one-off build.
 
 Two facts the GA inherits from this table:
 
-- At `k = 10` the mean retrieved context is 2,612–2,992 tokens, above the
+- At `k = 10` the mean retrieved context is 2,544–2,909 tokens, above the
   2,000-token guard in the eval spec. The guard must be applied to the rendered
   context at the genome's own `k`, which the map already expects to sit at 3–8
   chunks; it is not a reason to reject the embedding.
-- BGE's build is the slow part: 26,923 passages at ~6.8 passages/s, about 66
-  minutes on Laptop B, versus 18.9 minutes for MiniLM (23.8 passages/s). It is
-  paid once per corpus and cached, so it does not enter the fitness landscape.
+- BGE's build is the slow part: 31,939 passages at 11.91 passages/s, about 45
+  minutes on Laptop A, versus roughly a third of that for MiniLM. It is paid
+  once per corpus and cached, so it does not enter the fitness landscape.
 
-**PostgreSQL is partial on this host.** The Windows build has 2,107 of the
-7,122 PostgreSQL passages in the committed manifest (the DocBook chunking step
-is pathological here). Consequently 130 of the 663 generated-dev questions have
-no gold passage in the index — 128 whose section is absent and 2 whose support
-span falls between chunks — and are excluded from scoring, leaving n = 533.
-All 100 human-dev questions resolve. This does not bias the model comparison,
-which is computed over the same index for both candidates, but the absolute
-numbers are for a 26,923-passage corpus, not the 31,939-passage four-corpus
-reference. A Linux re-run reproduces them on the full corpus.
+**The generated table reproduces; one human question is dropped.** On the Linux
+reference build `human_eval.py validate` reports
+`hum-pg-00000013: span_outside_section`: the question asks about the
+`idx_tup_read` / `idx_tup_fetch` note (`postgres/monitoring-stats#note-5`, at
+`[82746, 83144]`), but its frozen support span `[59019, 59175]` falls inside
+the neighbouring `pg_stat_ssl` section. The span was valid on the host where
+the human set was authored, so this is corpus-build drift, not a bad question.
+The script drops and counts the question; both models score on the same index,
+so the comparison holds, but the human table's absolute values are for 99
+questions and are not directly comparable with the Windows 100-question table.
+Tracked in #38.
 
 ## Reproduce
 
@@ -261,7 +268,7 @@ OMP_NUM_THREADS=4 HF_HOME=.tools/hf-cache \
     --passages corpus/out/passages.jsonl \
     --questions eval/generated.jsonl --questions eval/questions.jsonl \
     --batch-size 32 --threads 4 \
-    --out runs/embedding-bench/frozen-dev --stamp 2026-12-07
+    --out runs/embedding-bench/frozen-dev-linux --stamp 2026-12-07
 ```
 
 `--questions` is repeatable and `--split` picks the split scored (default
@@ -277,13 +284,13 @@ hardware.
 ## What is not settled here
 
 - **Per-laptop throughput rows.** Laptop B is the slowest CPU and the measured
-  floor; A and C rows are recorded when those machines build the same cache.
-- **The chunker's token target.** About 11% of passages exceed 512 BGE tokens
+  floor; Laptop A's full-corpus BGE row is above (11.91 passages/s); the M2 row
+  is still pending.
+- **The chunker's token target.** About 10% of passages exceed 512 BGE tokens
   (22% on Python alone), so the 4-characters/token approximation under-counts
   code and technical prose. A tokenizer-aware target would change passage IDs
   and belongs to the chunk-size decision, not this pin.
-- **The absolute dev-set numbers on the full four-corpus build.** They were
-  measured on a 26,923-passage Windows build with a partial PostgreSQL corpus
-  (see above). The model comparison holds, but the Linux build should reproduce
-  the table at 31,939 passages before any of these values is quoted in the
-  report.
+- **The human dev set's one stale span.** `hum-pg-00000013` no longer resolves
+  against the Linux reference, leaving the human table at n = 99. Tracked in
+  #38; until it is repaired and the set re-frozen, quote the human table at
+  n = 99 or not at all.
