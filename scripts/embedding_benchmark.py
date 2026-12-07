@@ -363,10 +363,11 @@ def encode_passages(
     vectors: np.ndarray | None = None
     start = 0
     if checkpoint.exists():
-        cached = np.load(checkpoint, mmap_mode="r")
+        cached = np.load(checkpoint)
         if cached.shape[0] <= len(texts):
             start = int(cached.shape[0])
-            vectors = np.array(cached)
+            vectors = np.empty((len(texts), cached.shape[1]), dtype=np.float32)
+            vectors[:start] = cached
             print(f"resuming {start}/{len(texts)} cached passage vectors", flush=True)
     if vectors is None:
         vectors = np.empty((len(texts), int(model.get_sentence_embedding_dimension())), np.float32)
