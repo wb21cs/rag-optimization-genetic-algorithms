@@ -91,6 +91,6 @@ transport errors, the review sheet, reviewer labels.
 
 ## Freeze state
 
-`eval/generated.jsonl` is **not frozen** until #9's human set exists and `make
-generate-finalize HUMAN_SET=eval/questions.jsonl` reruns. The manifest says so
-in `frozen` / `frozen_note`; never treat a `frozen: false` file as a benchmark.
+`eval/generated.jsonl` is **frozen** against #9's human set
+(`eval/questions.jsonl`). The manifest records `frozen`, `human_set`, and
+`dropped_human_sections`; never treat a `frozen: false` file as a benchmark.
