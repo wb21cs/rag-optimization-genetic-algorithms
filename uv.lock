@@ -782,6 +782,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "rank-bm25" },
     { name = "sentence-transformers" },
+    { name = "tokenizers" },
     { name = "torch" },
 ]
 
@@ -803,6 +804,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0,<2" },
     { name = "rank-bm25", specifier = ">=0.2,<1" },
     { name = "sentence-transformers", specifier = ">=6,<7" },
+    { name = "tokenizers", specifier = ">=0.23,<1" },
     { name = "torch", specifier = ">=2.14,<3" },
 ]
 

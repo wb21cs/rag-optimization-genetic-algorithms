@@ -4,9 +4,10 @@ School project: optimize a retrieval-augmented generation (RAG) pipeline with a
 genetic algorithm (GA) over four documentation corpora (Python, Docker,
 PostgreSQL, Git).
 
-This repository currently contains the scaffold only. The `ragopt-index`,
-`ragopt-eval` and model-check commands parse their arguments and exit non-zero
-with `not implemented` until their pipeline tickets land.
+The index, evaluation and model-check commands still parse their arguments and
+exit non-zero with `not implemented` until their pipeline tickets land. The
+fixed prompt renderer and its token-budget enforcement live in
+`src/ragopt/prompt.py`.
 
 ## Setup
 
@@ -43,7 +44,7 @@ Configuration has three layers. Later layers override earlier ones:
 
 | Layer | Committed | Holds |
 |---|---|---|
-| `config/models.toml` | yes | Model roles, Ollama tags/digests, embedding pin and index params |
+| `config/models.toml` | yes | Model roles, Ollama tags/digests, embedding and tokenizer pins, index params |
 | `config/local.toml` | no | Machine-only values: model directory, thread count, KV dtype, non-default Ollama URL |
 | `.env` | no | `GROQ_API_KEY` (copy from `.env.example`) |
 
@@ -54,7 +55,8 @@ The model lock pins the iteration model `qwen3:1.7b` and the demo model
 `qwen3:4b-instruct-2507-q4_K_M`, with the digests recorded in
 `docs/setup/hardware.md`, and the embedding model
 `BAAI/bge-small-en-v1.5`; the embedding decision and measurements are in
-`docs/setup/embeddings.md`.
+`docs/setup/embeddings.md`. The Qwen3 tokenizer used for prompt-budget counts
+is pinned by Hugging Face revision in `config/models.toml`.
 
 ## Review gate
 
