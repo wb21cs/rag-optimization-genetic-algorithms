@@ -116,8 +116,8 @@ benchmark below uses one combined index because queries may target any domain.
 - Run records:
   `runs/embedding-bench/sample5k/2026-12-06T22-17-06Z/manifest.json` for the
   sample throughput and
-  `runs/embedding-bench/frozen-dev-linux/2026-12-07/manifest.json` for the dev
-  sets (git-ignored); the latter's passages file SHA-256 is
+  `runs/embedding-bench/frozen-dev-linux/2026-12-07-refreeze/manifest.json` for
+  the dev sets (git-ignored); the latter's passages file SHA-256 is
   `4a44b7bc38973a19bd1c1e4113e1e06f81d3c93e46f20f376f635ab549379cb7`, and the
   script's canonical corpus hash is
   `626cc4fa85c10424960bfdc62080a4cc42c30a22f8f0738838002dc06afefaf1`.
@@ -135,7 +135,7 @@ extrapolated to 24,816. Query latency is measured on a full-size synthetic
 `IndexFlatIP` (24,816 × 384 float32, 200 queries); search time depends on the
 index size and dimension, not on the vector values, and excludes query
 encoding (milliseconds). The full-corpus Linux run below measured BGE directly
-on all 31,939 passages: **11.91 passages/s (44.7 min)** and a **46.79 MiB**
+on all 31,939 passages: **12.14 passages/s (43.9 min)** and a **46.79 MiB**
 index, on Laptop A. Both scale linearly with the passage count.
 
 ### Batch and thread sweep
@@ -157,9 +157,10 @@ not help, and the eighth thread is hyperthreading, not a second physical core.
 ### Retrieval on the frozen dev sets
 
 Run on 2026-12-07 against the full four-corpus Linux build and both frozen dev
-splits (ticket #37). #27 could only make this measurement on the Windows build
-with a partial PostgreSQL tree; this run reproduces the generated-dev table at
-the committed 31,939 passages and closes the absolute-value caveat.
+splits (ticket #37), then re-run after #38 repaired the one drifted human span
+and re-froze the human set. #27 could only make this measurement on the Windows
+build with a partial PostgreSQL tree; this run reproduces the generated-dev
+table at the committed 31,939 passages and closes the absolute-value caveat.
 
 **Inputs, all hashed and recorded in the run record:**
 
@@ -168,10 +169,10 @@ the committed 31,939 passages and closes the absolute-value caveat.
 | Corpus | `corpus/out/passages.jsonl`, 31,939 passages, file SHA-256 `4a44b7bc38973a19bd1c1e4113e1e06f81d3c93e46f20f376f635ab549379cb7`, canonical corpus SHA-256 `626cc4fa85c10424960bfdc62080a4cc42c30a22f8f0738838002dc06afefaf1` |
 | Corpus composition | Python 8,546 · Docker 13,134 · PostgreSQL 7,122 · Git 3,137 |
 | Generated dev | `eval/generated.jsonl#split=dev`, 663 questions, SHA-256 `a8280d96dcb957cd8ba1a2819c157860592aab0a19b17c76d863d6a05a4fdfdf` |
-| Human dev | `eval/questions.jsonl#split=dev`, 100 questions, SHA-256 `8b90615353a6ead2b76aab77eaadd06f8dde17fa2942c64799dc2d6a735de70d` — 99 scored, see the note below |
+| Human set | `eval/questions.jsonl`, full-file SHA-256 `a2c6bfdf1c4a1fabc3416eed42b97f2d50c64a9fa3ba9ce2cc698d055f7bc2ff`; dev split SHA-256 `57e8f1c89b869336c26f4000257fcd1dd5ba08e86e7e5a3fbd683562154dd621` (100 questions, 100 scored); test split SHA-256 `f66f3dbba6dd0d0398df8e50837c7915a20897f7050b135980927b206bb2816d` |
 | Index | one combined `IndexFlatIP`, `d=384`, 46.79 MiB, built per model |
 | Machine | Laptop A, Ryzen 7 4800H, 16 GB, Linux, CPU float32 |
-| Run record | `runs/embedding-bench/frozen-dev-linux/2026-12-07/manifest.json` (git-ignored) |
+| Run record | `runs/embedding-bench/frozen-dev-linux/2026-12-07-refreeze/manifest.json` (git-ignored) |
 
 The script verifies each split's hash against its committed `.sha256` before
 scoring and refuses to run on a mismatch; both matched.
@@ -189,12 +190,12 @@ Generated dev, the GA screening set — **n = 663 of 663** scored:
 | `bge-small-en-v1.5` | 512 | **0.815** | **0.881** | **0.745** | **0.702** | 11,268 | 2,909 |
 | `all-MiniLM-L6-v2` | 256 | 0.759 | 0.833 | 0.667 | 0.614 | 10,133 | 2,599 |
 
-Human dev, the finalist re-score set — **n = 99 of 100** scored:
+Human dev, the finalist re-score set — **n = 100 of 100** scored:
 
 | Model | `max_seq` | recall@5 | recall@10 | nDCG@10 | MRR@10 | retrieved chars | retrieved tokens |
 |---|---|---|---|---|---|---|---|
-| `bge-small-en-v1.5` | 512 | **0.788** | **0.828** | **0.688** | **0.642** | 10,994 | 2,852 |
-| `all-MiniLM-L6-v2` | 256 | 0.657 | 0.748 | 0.572 | 0.516 | 9,941 | 2,544 |
+| `bge-small-en-v1.5` | 512 | **0.790** | **0.830** | **0.691** | **0.645** | 11,034 | 2,862 |
+| `all-MiniLM-L6-v2` | 256 | 0.660 | 0.750 | 0.576 | 0.521 | 9,990 | 2,557 |
 
 nDCG@10 by domain (same runs):
 
@@ -206,16 +207,16 @@ nDCG@10 by domain (same runs):
 | generated | Python | 236 | **0.730** | 0.644 |
 | human | Docker | 25 | **0.708** | 0.579 |
 | human | Git | 25 | **0.671** | 0.616 |
-| human | PostgreSQL | 24 | **0.737** | 0.549 |
+| human | PostgreSQL | 25 | **0.748** | 0.567 |
 | human | Python | 25 | **0.636** | 0.542 |
 
 **The pin is confirmed; #8 is not reopened.** BGE leads on nDCG@10, MRR@10 and
 recall@5 in all eight domain-by-split cells, and on nDCG@10 by +7.8 pp on the
-663-question generated dev set and +11.6 pp on the 99 scorable human-dev
-questions. MiniLM edges recall@10 on one cell only (generated Git, +1.1 pp)
-while ranking worse; the human set shows no such exception. The window is the
-mechanism: at 512 tokens BGE truncates 10.4% of passages, at 256 tokens MiniLM
-truncates 40.8%.
+663-question generated dev set and +11.5 pp on the 100 human-dev questions.
+MiniLM edges recall@10 on one cell only (generated Git, +1.1 pp) while ranking
+worse; the human set shows no such exception. The window is the mechanism: at
+512 tokens BGE truncates 10.4% of passages, at 256 tokens MiniLM truncates
+40.8%.
 
 The cost side does not change the answer. BGE retrieves 11.2% more characters
 (11,268 vs 10,133 on generated dev), which under the frozen penalty of
@@ -231,21 +232,21 @@ Two facts the GA inherits from this table:
   2,000-token guard in the eval spec. The guard must be applied to the rendered
   context at the genome's own `k`, which the map already expects to sit at 3–8
   chunks; it is not a reason to reject the embedding.
-- BGE's build is the slow part: 31,939 passages at 11.91 passages/s, about 45
+- BGE's build is the slow part: 31,939 passages at 12.14 passages/s, about 44
   minutes on Laptop A, versus roughly a third of that for MiniLM. It is paid
   once per corpus and cached, so it does not enter the fitness landscape.
 
-**The generated table reproduces; one human question is dropped.** On the Linux
-reference build `human_eval.py validate` reports
-`hum-pg-00000013: span_outside_section`: the question asks about the
+**The generated table reproduces exactly; the human set is now whole.** The
+generated-dev numbers are unchanged, as expected: the repair touches only the
+human set. On the human side, `hum-pg-00000013` had a `support_span` of
+`[59019, 59175]` from the Windows build, which falls inside the neighbouring
+`pg_stat_ssl` section on the Linux reference; the question asks about the
 `idx_tup_read` / `idx_tup_fetch` note (`postgres/monitoring-stats#note-5`, at
-`[82746, 83144]`), but its frozen support span `[59019, 59175]` falls inside
-the neighbouring `pg_stat_ssl` section. The span was valid on the host where
-the human set was authored, so this is corpus-build drift, not a bad question.
-The script drops and counts the question; both models score on the same index,
-so the comparison holds, but the human table's absolute values are for 99
-questions and are not directly comparable with the Windows 100-question table.
-Tracked in #38.
+`[82746, 83144]`). The answering quote was re-resolved to `[82746, 83143]`,
+the set was rebuilt and re-frozen, and `human_eval.py validate` now reports
+`errors: []` for all 150 questions (#38). The human table is n = 100 of 100.
+The human-dev split hash changed, so earlier human-dev runs (including #37's)
+are not directly comparable with this table.
 
 ## Reproduce
 
@@ -268,7 +269,7 @@ OMP_NUM_THREADS=4 HF_HOME=.tools/hf-cache \
     --passages corpus/out/passages.jsonl \
     --questions eval/generated.jsonl --questions eval/questions.jsonl \
     --batch-size 32 --threads 4 \
-    --out runs/embedding-bench/frozen-dev-linux --stamp 2026-12-07
+    --out runs/embedding-bench/frozen-dev-linux --stamp 2026-12-07-refreeze
 ```
 
 `--questions` is repeatable and `--split` picks the split scored (default
@@ -284,13 +285,9 @@ hardware.
 ## What is not settled here
 
 - **Per-laptop throughput rows.** Laptop B is the slowest CPU and the measured
-  floor; Laptop A's full-corpus BGE row is above (11.91 passages/s); the M2 row
+  floor; Laptop A's full-corpus BGE row is above (12.14 passages/s); the M2 row
   is still pending.
 - **The chunker's token target.** About 10% of passages exceed 512 BGE tokens
   (22% on Python alone), so the 4-characters/token approximation under-counts
   code and technical prose. A tokenizer-aware target would change passage IDs
   and belongs to the chunk-size decision, not this pin.
-- **The human dev set's one stale span.** `hum-pg-00000013` no longer resolves
-  against the Linux reference, leaving the human table at n = 99. Tracked in
-  #38; until it is repaired and the set re-frozen, quote the human table at
-  n = 99 or not at all.
