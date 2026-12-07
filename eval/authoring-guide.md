@@ -98,17 +98,17 @@ verified) lives with the drafts in `data/human-eval/`, which is git-ignored
 because it contains the quotes.
 
 **@S4afou verified all 150 questions on 2026-12-07** using the per-question
-checklist (kept with the drafts in `data/human-eval/`). @wb21cs's second-person
-cross-check is still pending; until it lands, treat the set as verified by the
-author of record but not yet cross-checked. If the cross-check changes any
-question, edit the draft, rebuild and re-freeze so the committed hash covers the
-final text.
+checklist (kept with the drafts in `data/human-eval/`). The second-person
+cross-check called for by the #5 resolution was **waived by @S4afou** on
+2026-12-07, so the set carries the author-of-record's verification only. If a
+later review changes any question, edit the draft, rebuild and re-freeze so the
+committed hash covers the final text.
 
-## Second-person cross-check
+## Cross-check (waived)
 
-@S4afou has reviewed every question; @wb21cs now cross-checks as the second
-person (per the #5 resolution; @wb21cs arbitrates disagreements). For each
-question:
+The #5 resolution asked for a second person to confirm the spans. @S4afou waived
+that step for this set; the checklist below is kept for any future spot-check.
+For each question:
 
 1. Read only `question` + `section_id` + `support_span`; open the span in the
    normalized document.
