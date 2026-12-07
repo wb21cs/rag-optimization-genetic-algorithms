@@ -31,6 +31,13 @@ dev = [
     "pytest>=8,<10",
     "ruff>=0.9,<1",
 ]
+slides = [
+    "defusedxml>=0.7.1",
+    "lxml>=6.2.1",
+    "matplotlib>=3.11.2",
+    "pillow>=13.0.0",
+    "python-pptx>=1.0.2",
+]
 
 [project.scripts]
 ragopt-index = "ragopt.cli.index:main"
