@@ -1,0 +1,182 @@
+[
+  {
+    "best_fitness": 0.771297,
+    "best_genome_id": "c11c3a6e8625",
+    "generation": 0,
+    "mean_fitness": 0.751352,
+    "n_evaluated": 40,
+    "n_new": 40,
+    "wall_seconds": 103.376
+  },
+  {
+    "best_fitness": 0.771469,
+    "best_genome_id": "27fdcd990542",
+    "generation": 1,
+    "mean_fitness": 0.760383,
+    "n_evaluated": 67,
+    "n_new": 27,
+    "wall_seconds": 74.689
+  },
+  {
+    "best_fitness": 0.771469,
+    "best_genome_id": "27fdcd990542",
+    "generation": 2,
+    "mean_fitness": 0.765186,
+    "n_evaluated": 89,
+    "n_new": 22,
+    "wall_seconds": 57.82
+  },
+  {
+    "best_fitness": 0.771469,
+    "best_genome_id": "27fdcd990542",
+    "generation": 3,
+    "mean_fitness": 0.76687,
+    "n_evaluated": 113,
+    "n_new": 24,
+    "wall_seconds": 62.772
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 4,
+    "mean_fitness": 0.767878,
+    "n_evaluated": 136,
+    "n_new": 23,
+    "wall_seconds": 63.842
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 5,
+    "mean_fitness": 0.768414,
+    "n_evaluated": 156,
+    "n_new": 20,
+    "wall_seconds": 65.199
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 6,
+    "mean_fitness": 0.7691,
+    "n_evaluated": 170,
+    "n_new": 14,
+    "wall_seconds": 43.804
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 7,
+    "mean_fitness": 0.769695,
+    "n_evaluated": 180,
+    "n_new": 10,
+    "wall_seconds": 37.928
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 8,
+    "mean_fitness": 0.767985,
+    "n_evaluated": 194,
+    "n_new": 14,
+    "wall_seconds": 47.485
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 9,
+    "mean_fitness": 0.768209,
+    "n_evaluated": 207,
+    "n_new": 13,
+    "wall_seconds": 35.549
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 10,
+    "mean_fitness": 0.769396,
+    "n_evaluated": 217,
+    "n_new": 10,
+    "wall_seconds": 38.475
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 11,
+    "mean_fitness": 0.768621,
+    "n_evaluated": 233,
+    "n_new": 16,
+    "wall_seconds": 64.459
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 12,
+    "mean_fitness": 0.768962,
+    "n_evaluated": 249,
+    "n_new": 16,
+    "wall_seconds": 57.124
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 13,
+    "mean_fitness": 0.769537,
+    "n_evaluated": 262,
+    "n_new": 13,
+    "wall_seconds": 44.519
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 14,
+    "mean_fitness": 0.769534,
+    "n_evaluated": 272,
+    "n_new": 10,
+    "wall_seconds": 26.779
+  },
+  {
+    "best_fitness": 0.77176,
+    "best_genome_id": "1acb4f32d50b",
+    "generation": 15,
+    "mean_fitness": 0.769234,
+    "n_evaluated": 288,
+    "n_new": 16,
+    "wall_seconds": 42.166
+  },
+  {
+    "best_fitness": 0.771893,
+    "best_genome_id": "cf340a3d76f6",
+    "generation": 16,
+    "mean_fitness": 0.769691,
+    "n_evaluated": 299,
+    "n_new": 11,
+    "wall_seconds": 32.283
+  },
+  {
+    "best_fitness": 0.771893,
+    "best_genome_id": "cf340a3d76f6",
+    "generation": 17,
+    "mean_fitness": 0.768425,
+    "n_evaluated": 313,
+    "n_new": 14,
+    "wall_seconds": 44.611
+  },
+  {
+    "best_fitness": 0.771893,
+    "best_genome_id": "cf340a3d76f6",
+    "generation": 18,
+    "mean_fitness": 0.768724,
+    "n_evaluated": 328,
+    "n_new": 15,
+    "wall_seconds": 44.316
+  },
+  {
+    "best_fitness": 0.771893,
+    "best_genome_id": "cf340a3d76f6",
+    "generation": 19,
+    "mean_fitness": 0.768724,
+    "n_evaluated": 341,
+    "n_new": 13,
+    "wall_seconds": 44.246
+  }
+]

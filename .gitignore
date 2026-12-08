@@ -6,7 +6,11 @@ __pycache__/
 .venv/
 dist/
 data/
-runs/
+# Local runs stay ignored, but the first official run is committed as evidence.
+/runs/*
+!/runs/ga/
+/runs/ga/*
+!/runs/ga/2026-12-08T04-30-46-958461Z/
 corpus/data/
 corpus/build/
 corpus/out/
