@@ -42,6 +42,7 @@ slides = [
 [project.scripts]
 ragopt-index = "ragopt.cli.index:main"
 ragopt-eval = "ragopt.cli.eval:main"
+ragopt-ga = "ragopt.cli.ga:main"
 ragopt-ask = "ragopt.cli.ask:main"
 ragopt-demo = "ragopt.cli.demo:main"
 

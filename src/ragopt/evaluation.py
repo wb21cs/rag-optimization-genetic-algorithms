@@ -108,7 +108,7 @@ def load_eval_config(path: Path = EVAL_CONFIG) -> dict[str, Any]:
     return tomllib.loads(path.read_bytes().decode("utf-8"))
 
 
-def _model_pins(path: Path = MODELS_CONFIG) -> dict[str, Any]:
+def model_pins(path: Path = MODELS_CONFIG) -> dict[str, Any]:
     models = tomllib.loads(path.read_bytes().decode("utf-8"))["models"]
     return {
         "iteration": models["iteration"],
@@ -259,7 +259,7 @@ def _run_id(now: datetime) -> str:
     return now.astimezone(UTC).strftime("%Y-%m-%dT%H-%M-%S-%fZ")
 
 
-def _runtime_info(threads: int, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+def runtime_info(threads: int, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     git_sha, dirty = git_state()
     info = {
         "git_sha": git_sha,
@@ -282,7 +282,7 @@ def _write_jsonl(path: Path, rows: Sequence[dict[str, Any]]) -> None:
             handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def _index_section(index: LoadedIndex, config: PipelineConfig) -> dict[str, Any]:
+def index_section(index: LoadedIndex, config: PipelineConfig) -> dict[str, Any]:
     manifest = index.manifest
     section = dict(manifest.get("index", {}))
     section.update(
@@ -410,7 +410,7 @@ def run_eval(
     created_at = now or datetime.now(UTC)
     run_id = _run_id(created_at)
     run_dir = out_dir / run_id
-    runtime = _runtime_info(threads, runtime)
+    runtime = runtime_info(threads, runtime)
 
     manifest: dict[str, Any] = {
         "run_id": run_id,
@@ -420,7 +420,7 @@ def run_eval(
         "eval_config_sha256": file_sha256(EVAL_CONFIG),
         "fitness": {"ndcg_k": ndcg_k, "lambda": lambda_},
         **(runtime),
-        "model_pins": _model_pins(),
+        "model_pins": model_pins(),
         "sampler": {
             "used_in_fitness": False,
             "temperature": config.temperature,
@@ -434,7 +434,7 @@ def run_eval(
             "num_parallel": config.num_parallel,
         },
         "embedding": dict(index.manifest.get("embedding", {})),
-        "index": _index_section(index, config),
+        "index": index_section(index, config),
         "corpus": dict(index.manifest.get("corpus", {})),
         "questions": {
             name: {

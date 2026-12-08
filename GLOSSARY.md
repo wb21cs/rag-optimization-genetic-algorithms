@@ -5,9 +5,9 @@ details belong in code or ADRs. @wb21cs arbitrates wording.
 
 ## Genome
 
-The subset of a pipeline config that the genetic algorithm varies — chunking and
-retrieval choices — represented so it can be mutated and crossed over. Prompt
-construction and decoding settings are fixed for this effort.
+The subset of a pipeline config that the genetic algorithm varies, represented
+so it can be mutated and crossed over. The first run varies retrieval choices
+only; prompt construction and decoding settings are fixed for this effort.
 
 ## Pipeline config
 
@@ -50,6 +50,23 @@ in the gold section and its range overlaps this span.
 
 A retrieval structure built from a corpus's passages, mapping a query to ranked
 passages.
+
+## Candidate depth
+
+The number of top passages each retriever contributes before fusion. It bounds
+the candidate pool; it is not the number of passages sent to the language
+model.
+
+## Fusion weight (`alpha`)
+
+The dense retriever's weight when the dense and lexical rankings are combined.
+`alpha = 1` is dense only, `alpha = 0` is lexical only, and values between mix
+the two rankings.
+
+## Genome cache
+
+A stored evaluation result for a genome that has already been scored, reused
+instead of scoring the same genome again.
 
 ## Run record
 

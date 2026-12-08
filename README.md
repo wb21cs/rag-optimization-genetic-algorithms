@@ -6,8 +6,9 @@ PostgreSQL, Git).
 
 `ragopt-index` builds the shared 512-token vector index used by evaluation and
 the demo; `ragopt-eval` scores a pipeline config with the ADR 0001 post-render
-metrics. The GA runner lands with #43. The fixed prompt renderer and its
-token-budget enforcement live in `src/ragopt/prompt.py`.
+metrics; `ragopt-ga` runs the ADR 0002 genetic search and writes the run record,
+learning curve and winner config. The fixed prompt renderer and its token-budget
+enforcement live in `src/ragopt/prompt.py`.
 
 ## Setup
 
@@ -30,6 +31,8 @@ make test
 | `make setup` | Sync the environment and dev tools | `.venv/` |
 | `make index [ARGS=...]` | Embed all passages into `data/index/512/` (resumable) | `data/index/512/` |
 | `make eval [CONFIG=...] [SPLIT=dev]` | Score a config on generated and human questions for one split | `runs/<run_id>/` |
+| `make ga [ARGS=...]` | Run the ADR 0002 GA and write the run record | `runs/ga/<run_id>/`, `config/pipeline/winner.toml` |
+| `make ga-smoke [ARGS=...]` | Non-reportable 6x2 GA check on the first 20 dev questions | `runs/ga/<run_id>/` |
 | `make demo [ARGS=...]` | Preflight, warm up and open the local Gradio demo | — |
 | `make demo-precompute` | Answer the 5 demo questions with the baseline config | `data/demo/` |
 | `make test` | Run pytest | — |
@@ -64,9 +67,17 @@ in evaluation.
 
 `config/demo/demo.toml` picks the baseline and tuned pipeline configs.
 `config/pipeline/baseline.toml` now scores the shared `data/index/512/` index;
-until #43 writes `config/pipeline/winner.toml`, the demo keeps both panels on
-the small fixture index so it runs without the full corpus. Swap the paths
-there when the winner lands.
+`make ga` writes `config/pipeline/winner.toml` as a complete pipeline config.
+Until that file exists, the demo keeps both panels on the small fixture index so
+it runs without the full corpus. Swap the paths there when the winner lands.
+
+The GA runner enforces the ADR 0002 genome domains in `src/ragopt/ga.py`
+(`top_k` 5..10, `candidate_depth` in {10, 20, 50, 100}, `alpha` in [0, 1] at
+four decimal places). The general pipeline loader stays permissive for demo
+configs. Use `make ga ARGS="--budget extended"` for the pre-registered 40x20
+budget; the default is 30x15. The search scores generated dev, re-scores the top
+10 passers on human dev, and scores the winner once on each test split, writing
+the event to `eval/test-runs.jsonl`.
 
 ## Machine configuration
 
