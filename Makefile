@@ -4,7 +4,7 @@ SPLIT ?= dev
 ARGS ?=
 
 .PHONY: setup index eval ga ga-smoke demo demo-precompute test lint fmt models corpus-setup corpus corpus-smoke \
-	pilot generate generate-status generate-finalize audit-sample audit-report deck
+	pilot generate generate-status generate-finalize audit-sample audit-report
 
 setup:
 	$(UV) sync --all-groups
@@ -41,10 +41,6 @@ lint:
 fmt:
 	$(UV) run ruff format .
 	$(UV) run ruff check --fix .
-
-deck:
-	@$(UV) run --group slides python slides/build_deck.py $(ARGS)
-	@echo "artifact: slides/defense.pptx"
 
 models:
 	@echo "config: config/models.toml"

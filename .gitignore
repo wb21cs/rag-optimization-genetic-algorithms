@@ -18,6 +18,3 @@ corpus/out/
 .env
 config/local.toml
 laptop-*.json
-# Presentation QA artifacts (rebuild with slides/build_deck.py)
-slides/defense.pdf
-slides/renders/

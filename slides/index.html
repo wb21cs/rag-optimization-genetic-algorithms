@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG GA Presentation</title>
+<meta name="claude:search" content="An interactive student presentation on optimizing retrieval-augmented generation with a genetic algorithm, told as problem, method, results and meaning. Viewers page through slides with arrow keys and try live demos: a dense versus BM25 merge slider, a crossover and mutation stepper, and a running genetic algorithm simulation. White academic slides with navy text and a yellow highlight.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<style>
+/* VOICE work: a student defence deck, calm and exact
+   IDEA a printed lecture deck that comes alive where the method can be shown working
+   PICTURE the live simulations (fusion slider, GA run, crossover stepper) drawn large on their slides
+   COLOUR white slides, ink #101418, navy #1f3864, one warm yellow #ffd84a for the key figure
+   TYPE Manrope 800 titles + Manrope text
+   LAYOUT one slide per screen, sideways snap; title top-left, content below; stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f5);--soft:light-dark(#4a5361,#aab3c0);--line:light-dark(#d9dee5,#2c3440);--navy:light-dark(#1f3864,#8fb0ec);--fill:light-dark(#f2f4f7,#1a212b);--hi:#ffd84a;--grey:light-dark(#b8bec7,#5a6370);--rel:light-dark(#0d7a4f,#5fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:clamp(16px,1.6vw,26px)/1.5 Manrope,Arial,sans-serif;overflow:hidden}
+h1,h2,h3{margin:0;line-height:1.08;letter-spacing:-.02em;color:var(--navy);text-wrap:balance}
+h2{font-size:clamp(28px,3.4vw,48px);font-weight:800}
+h3{font-size:clamp(18px,1.6vw,24px);font-weight:700;margin:0 0 8px}
+p{margin:0 0 10px}
+ul{margin:0;padding-left:1.2em}li{margin-bottom:.6em}li ul{margin-top:6px}li li{font-size:.88em;color:var(--soft)}
+.note{font-size:clamp(13px,1vw,15px);color:var(--soft)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,select,input{font:inherit}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--navy)}.btn:focus-visible,input:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.btn.on{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<style>
+.deck{height:calc(100% - 56px);display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;height:100%;scroll-snap-align:start;overflow-y:auto;padding:clamp(20px,4.5vh,56px) max(5vw,16px)}
+.in{max-width:1320px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+.in>h2{margin-bottom:auto;padding-bottom:clamp(14px,2.2vh,28px)}
+.in>:last-child:not(h2){margin-bottom:auto}
+.in>*+*:not(h2){margin-top:clamp(10px,1.6vh,20px)}
+.cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,3.5vw,56px);align-items:center}
+.cols.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.panel{background:var(--fill);border-radius:10px;padding:clamp(16px,1.8vw,28px)}
+table{border-collapse:collapse;width:100%;font-size:clamp(15px,1.4vw,22px)}
+th{background:var(--navy);color:var(--bg);text-align:left;font-weight:700;padding:.55em .8em}
+td{padding:.5em .8em;border-bottom:1px solid var(--line)}
+td.r,th.r{text-align:right}
+tr.win td{background:var(--hi);color:#101418;font-weight:700}
+.scroll{overflow-x:auto}
+.bar{height:16px;border-radius:3px;background:var(--grey)}
+.bar.w{background:var(--navy)}
+.nav{height:56px;display:flex;align-items:center;gap:10px;padding:0 max(5vw,16px);border-top:1px solid var(--line)}
+.nav .count{margin-right:auto;color:var(--soft);font-size:14px}
+.nav .btn{min-height:40px}
+@media(max-width:820px){.cols,.cols.even{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){body{font-size:16px}table{font-size:13px}th,td{padding:6px 5px}.nav .lbl{display:none}}
+</style>
+
+<main class="deck" id="deck" tabindex="0" aria-label="Slides">
+<style>
+.cover .in{justify-content:space-between;text-align:center;gap:24px}
+.cover .in>:first-child{margin-top:auto}
+.cover .school{color:var(--navy);font-size:.85em;line-height:1.5}
+.cover h1{font-size:clamp(32px,4.6vw,60px);font-weight:800;max-width:20ch;margin:0 auto}
+.cover .sub{font-size:1.15em;color:var(--soft);margin-top:14px}
+.cover .people{display:flex;justify-content:space-between;text-align:left;gap:24px;flex-wrap:wrap}
+.cover .people b{color:var(--navy)}
+.cover .hint{font-size:.8em;color:var(--soft)}
+</style>
+<style>
+.pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.pipe div{border:1.5px solid var(--navy);border-radius:8px;padding:1em .6em;text-align:center;font-weight:700;color:var(--navy);font-size:.95em;position:relative}
+.pipe div.t{background:color-mix(in srgb,var(--navy) 14%,var(--bg))}
+.pipe div:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:50%;transform:translate(50%,-50%);color:var(--soft)}
+.pipe small{display:block;font-weight:400;color:var(--soft)}
+@media(max-width:700px){.pipe{grid-template-columns:minmax(0,1fr)}.pipe div:not(:last-child)::after{content:"↓";right:50%;top:auto;bottom:-12px;transform:translate(50%,50%)}}
+</style>
+<style>
+.fus{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:18px}
+.rk{list-style:none;padding:0;margin:0}
+.rk li{display:flex;gap:8px;align-items:center;padding:.4em .6em;border-radius:6px;margin-bottom:4px;font-size:.85em;background:var(--fill)}
+.rk li.rel{background:color-mix(in srgb,var(--rel) 18%,var(--bg));font-weight:700}
+.rk .pos{width:1.4em;color:var(--soft);font-variant-numeric:tabular-nums}
+.rk .tag{margin-left:auto;font-size:12px;color:var(--rel);font-weight:700}
+.fz li{display:grid;grid-template-columns:1.4em 3.2em minmax(0,1fr) auto;gap:8px}
+.fz .bar{height:12px}
+.slider{display:flex;align-items:center;gap:14px;margin:6px 0 16px;flex-wrap:wrap}
+.slider input{flex:1;min-width:180px;accent-color:var(--navy);height:44px}
+.big{font-size:clamp(30px,3.6vw,44px);font-weight:800;color:var(--navy);line-height:1}
+.hl{background:var(--hi);color:#101418;padding:2px 8px;border-radius:6px}
+@media(max-width:820px){.fus{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fus .fz{grid-column:1/-1}}
+</style>
+<style>
+.gen{display:grid;grid-template-columns:7em repeat(3,minmax(0,1fr));gap:6px;align-items:stretch;margin-bottom:6px}
+.gen>div{padding:10px;border-radius:6px;background:var(--fill);text-align:center;font-weight:700;font-variant-numeric:tabular-nums;transition:background .3s}
+.gen>.lab{background:none;text-align:left;font-weight:700;color:var(--navy);padding-left:0}
+.gen .A{background:color-mix(in srgb,var(--navy) 22%,var(--bg))}
+.gen .B{background:color-mix(in srgb,#e08a00 26%,var(--bg))}
+.gen .M{background:var(--hi);color:#101418}
+.gen.head>div{background:none;font-size:14px;color:var(--soft);font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+</style>
+<style>
+.sim{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px}
+.fig{position:relative;min-height:300px;height:min(52vh,520px)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.s{height:min(30vh,260px);min-height:200px}
+svg text{font:13px Manrope,Arial,sans-serif;fill:var(--soft);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-bottom:10px}
+.stats div{font-size:13px;color:var(--soft)}.stats b{display:block;font-size:24px;color:var(--navy);font-variant-numeric:tabular-nums}
+@media(max-width:820px){.sim{grid-template-columns:minmax(0,1fr)}}
+</style>
+<style>
+.res{display:grid;grid-template-columns:8em minmax(0,1fr) 4em;gap:8px 12px;align-items:center}
+.res .k{font-weight:700;color:var(--navy);grid-column:1/-1;margin-top:10px}
+.res .lab{font-size:.9em}
+.res .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+</style>
+<style>
+.hd{margin-bottom:auto;padding-bottom:clamp(14px,2.4vh,30px)}
+.hd h2{margin:0}
+.lead{font-size:1.08em;color:var(--soft);max-width:70ch;margin:10px 0 0}
+.lead b{color:var(--ink)}
+.cycle{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;counter-reset:c}
+.cycle div{background:var(--fill);border-radius:10px;padding:.8em 1em;counter-increment:c}
+.cycle div::before{content:counter(c);display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:var(--navy);color:var(--bg);font-weight:800;font-size:.8em;margin-right:.5em;vertical-align:.1em}
+.cycle b{color:var(--navy)}
+.cycle p{margin:.3em 0 0;font-size:.88em;color:var(--soft)}
+.ex{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;text-align:center}
+.ex div{background:var(--fill);border-radius:10px;padding:.7em .4em}
+.ex b{display:block;font-size:1.6em;color:var(--navy);line-height:1.1}
+.ex span{font-size:.85em;color:var(--soft)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.two .panel h3{margin-bottom:6px}
+.say{border-left:0;background:var(--hi);color:#101418;border-radius:8px;padding:.6em .9em;font-weight:600}
+@media(max-width:820px){.cycle,.two{grid-template-columns:minmax(0,1fr)}.ex{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<!-- 1 Title -->
+<section class="slide cover" id="slide-1" aria-label="Title"><div class="in">
+<div class="school">République Algérienne Démocratique et Populaire<br>École Supérieure en Informatique 8 Mai 1945, Sidi Bel Abbès</div>
+<div><h1>Optimizing Retrieval-Augmented Generation with Genetic Algorithms</h1>
+<p class="sub">Mini Project · Advanced Artificial Intelligence</p></div>
+<div class="people">
+<div><b>Presented by</b><br>Medjahri Mohammed Safouane<br>Abdelouakil Benterki<br>Ines Aini</div>
+<div style="text-align:right"><b>Supervised by</b><br>Mrs. Samiha Mezrar<br><br>2026/2027</div>
+</div>
+<p class="hint">Use ← → or the buttons below to move between slides</p>
+</div></section>
+
+<!-- 2 Problem -->
+<section class="slide" id="slide-2" aria-label="The problem"><div class="in">
+<div class="hd"><h2>The problem</h2>
+<p class="lead">A RAG system can only answer well if it first <b>finds the right passage</b>. If retrieval fails, the language model answers from the wrong text.</p></div>
+<div class="cols">
+<div class="panel">
+<h3>Example question</h3>
+<p>“How do I limit how much memory a container can use?”</p>
+<ul><li>A search by <b>meaning</b> may return a general page like “Container overview”</li>
+<li>The real answer is the exact flag <b>--memory</b>, which a search by <b>keywords</b> finds easily</li></ul>
+</div>
+<div>
+<p>Which search to trust, how many candidates to collect, how many passages to send to the model: these <b>retrieval settings</b> decide the quality.</p>
+<p class="say">Tuning them by hand is slow and hard to repeat. We let a genetic algorithm do it.</p>
+</div>
+</div></div></section>
+
+<!-- 3 How RAG retrieves -->
+<section class="slide" id="slide-3" aria-label="How our RAG retrieves"><div class="in">
+<div class="hd"><h2>How our RAG retrieves passages</h2>
+<p class="lead">Two search engines rank the documentation, their two lists are merged, and the best passages go to a <b>fixed</b> language model.</p></div>
+<div class="pipe">
+<div>Question</div>
+<div class="t">Dense + BM25<small>meaning + keywords</small></div>
+<div class="t">Merge (RRF)<small>weight alpha</small></div>
+<div class="t">Top-k passages<small>max 2,000 tokens</small></div>
+<div>Fixed LLM<small>Qwen3</small></div>
+</div>
+<div class="two">
+<div class="panel"><h3>Dense search</h3><p>Each passage becomes a vector (BGE-small). Close vectors = similar meaning, even with different words.</p></div>
+<div class="panel"><h3>BM25</h3><p>Classic keyword score. Very good for exact names: commands, flags, function names.</p></div>
+<div class="panel"><h3>RRF merge</h3><p>Each passage gets points from its rank in each list: 1/(60 + rank). <b>alpha</b> = share given to dense (1 = dense only, 0 = BM25 only).</p></div>
+<div class="panel"><h3>Our corpus</h3><p>Python, Docker, PostgreSQL and Git documentation: 2,927 documents cut into 31,939 passages of 512 tokens.</p></div>
+</div></div></section>
+
+<!-- 4 Fusion demo -->
+<section class="slide" id="slide-4" aria-label="Try it: mixing the two lists"><div class="in">
+<div class="hd"><h2>Try it: mixing the two lists</h2>
+<p class="lead">Move alpha. With dense only, the best passage (P3) is 4th. Mixing in BM25 brings it to the top: <b>neither engine alone gives the best list.</b></p></div>
+<div>
+<div class="slider"><label for="alpha"><b>alpha</b> (dense weight)</label>
+<input type="range" id="alpha" min="0" max="1" step="0.01" value="1">
+<span class="big num" id="aval">1.00</span>
+<button class="btn" data-a="1">Dense only</button><button class="btn" data-a="0.5">Mix 0.5</button><button class="btn" data-a="0">BM25 only</button></div>
+<div class="fus">
+<div><h3>Dense ranking</h3><ol class="rk" id="dl"></ol></div>
+<div><h3>BM25 ranking</h3><ol class="rk" id="bl"></ol></div>
+<div class="fz"><h3>Merged ranking · nDCG@5 <span class="hl num" id="nd">0.00</span></h3><ol class="rk" id="fl"></ol></div>
+</div>
+<p class="note" style="margin-top:14px">Toy example with 8 passages, not project data. Score = alpha/(60 + dense rank) + (1 − alpha)/(60 + BM25 rank).</p>
+</div></div></section>
+
+<!-- 5 What we tune / why GA -->
+<section class="slide" id="slide-5" aria-label="What we tune and why a genetic algorithm"><div class="in">
+<div class="hd"><h2>What we tune, and why a genetic algorithm</h2>
+<p class="lead">A configuration is a <b>genome</b> of three genes. There are about <b>240,000</b> possible genomes, and testing one means scoring 663 questions.</p></div>
+<div class="cols">
+<div class="scroll"><table>
+<tr><th>Gene</th><th>Values</th><th>Controls</th></tr>
+<tr><td><b>top_k</b></td><td>5 to 10</td><td>passages sent to the model</td></tr>
+<tr><td><b>candidate_depth</b></td><td>10, 20, 50, 100</td><td>candidates each engine gives before merging</td></tr>
+<tr><td><b>alpha</b></td><td>0 to 1 (4 decimals)</td><td>dense weight in the merge</td></tr>
+</table>
+<p class="note" style="margin-top:8px">6 × 4 × 10,001 ≈ 240,000 combinations. Chunk size stays fixed at 512 tokens (changing it means rebuilding the whole index).</p></div>
+<div><h3>Why a GA?</h3><ul>
+<li>Testing everything is too slow</li>
+<li>The genes interact, so tuning one at a time misses good mixes</li>
+<li>A GA keeps a population of good genomes and combines them</li></ul></div>
+</div></div></section>
+
+<!-- 6 GA cycle -->
+<section class="slide" id="slide-6" aria-label="How the genetic algorithm works"><div class="in">
+<div class="hd"><h2>How the genetic algorithm works</h2>
+<p class="lead">40 genomes evolve for 20 generations. Each generation repeats the same five steps.</p></div>
+<div>
+<div class="cycle">
+<div><b>Evaluate</b><p>Score each genome on 663 generated questions</p></div>
+<div><b>Keep the 2 best</b><p>Elitism: they pass unchanged</p></div>
+<div><b>Select parents</b><p>Tournament: best of 3 random genomes</p></div>
+<div><b>Crossover</b><p>Each gene taken from one parent (rate 0.8)</p></div>
+<div><b>Mutate</b><p>Each gene changes with probability 0.1</p></div>
+<div style="background:var(--hi);color:#101418"><b style="color:#101418">Next generation</b><p style="color:#101418">Repeat until generation 20</p></div>
+</div>
+<p class="note" style="margin-top:14px">The starting population includes the baseline (dense only). Genomes already scored are not re-scored: 341 unique genomes in 17.8 minutes on one CPU, seed 20261207.</p>
+</div></div></section>
+
+<!-- 7 Crossover demo -->
+<section class="slide" id="slide-7" aria-label="Try it: crossover and mutation"><div class="in">
+<div class="hd"><h2>Try it: crossover and mutation</h2>
+<p class="lead">Crossover mixes two good genomes. Mutation adds small random changes so the search keeps exploring.</p></div>
+<div class="cols">
+<div>
+<div class="gen head"><div></div><div>top_k</div><div>depth</div><div>alpha</div></div>
+<div class="gen" id="pA"></div><div class="gen" id="pB"></div><div class="gen" id="pC"></div>
+<div class="row"><button class="btn" id="xo">1. Crossover</button><button class="btn" id="mu">2. Mutate</button><button class="btn" id="np">New parents</button></div>
+<p id="xmsg" aria-live="polite" style="min-height:3em"></p>
+</div>
+<div class="panel"><h3>Mutation rules</h3><ul>
+<li>top_k: +1 or −1</li><li>depth: new value from {10, 20, 50, 100}</li><li>alpha: + random noise (σ = 0.15), kept in [0, 1]</li></ul>
+<p class="note">Yellow = the gene that mutated.</p></div>
+</div></div></section>
+
+<!-- 8 Scoring -->
+<section class="slide" id="slide-8" aria-label="How a genome is scored"><div class="in">
+<div class="hd"><h2>How a genome is scored</h2>
+<p class="lead"><b>nDCG@10</b> rewards finding the relevant passage, and rewards it more when it is near the top of the list.</p></div>
+<div>
+<div class="ex">
+<div><b>1.00</b><span>relevant passage at rank 1</span></div>
+<div><b>0.63</b><span>at rank 2</span></div>
+<div><b>0.43</b><span>at rank 4</span></div>
+<div><b>0.29</b><span>at rank 10</span></div>
+</div>
+<p style="font-size:clamp(18px,2vw,26px);text-align:center;margin:1em 0 .6em;font-family:Cambria,Georgia,serif">fitness = average nDCG@10 − 0.01 × (tokens sent / 1000)</p>
+<div class="two">
+<div class="panel"><h3>Small length penalty</h3><p>Sending more text costs a little (about 0.018 at 1,765 tokens), so the GA does not win by just sending more.</p></div>
+<div class="panel"><h3>Safety rule</h3><p>recall@5 must stay within 1 point of the baseline (≥ 0.803). All 341 genomes passed.</p></div>
+</div>
+<p class="note" style="margin-top:10px">Example values for one relevant passage: 1 / log₂(rank + 1).</p>
+</div></div></section>
+
+<!-- 9 GA simulation -->
+<section class="slide" id="slide-9" aria-label="Simulation: watching the GA search"><div class="in">
+<div class="hd"><h2>Simulation: watching the GA search</h2>
+<p class="lead">Press Play. The baseline (ring at alpha = 1) starts far down; within a few generations the population gathers around <b>alpha ≈ 0.4 with depth 100</b>.</p></div>
+<div>
+<div class="row" style="margin-top:0"><button class="btn on" id="play">▶ Play</button><button class="btn" id="step">Step one generation</button><button class="btn" id="reset">Reset</button></div>
+<div class="sim">
+<div><div class="fig" id="pop"><svg aria-label="Population: alpha against fitness"></svg></div></div>
+<div>
+<div class="stats"><div>Generation<b id="sg">0 / 20</b></div><div>Unique genomes evaluated<b id="su">0</b></div><div>Best fitness<b id="sb">–</b></div></div>
+<p style="font-size:.9em">Best genome: <span class="num" id="sbest">–</span></p>
+<div class="fig s" id="curve"><svg aria-label="Best and mean fitness per generation"></svg></div>
+</div></div>
+<p class="note" style="margin-top:10px">Simulation with our real GA settings on a made-up score landscape shaped like our results. Not the real run, which is on slide 13.</p>
+</div></div></section>
+
+<!-- 10 Fair evaluation -->
+<section class="slide" id="slide-10" aria-label="A fair evaluation"><div class="in">
+<div class="hd"><h2>A fair evaluation</h2>
+<p class="lead">Like train / validation / test in machine learning: the GA <b>never sees</b> the test questions, so the final score is honest.</p></div>
+<div>
+<div class="scroll"><table>
+<tr><th>Step</th><th>Questions</th><th class="r">n</th><th>Used for</th></tr>
+<tr><td>1. Search</td><td>generated dev</td><td class="r">663</td><td>GA fitness</td></tr>
+<tr><td>2. Choose</td><td>human dev</td><td class="r">100</td><td>re-score the 10 best, pick the winner</td></tr>
+<tr class="win"><td>3. Final test</td><td>human test</td><td class="r">50</td><td>winner scored once</td></tr>
+<tr><td>4. Check</td><td>generated test</td><td class="r">222</td><td>winner scored once</td></tr>
+</table></div>
+<div class="two" style="margin-top:16px">
+<div class="panel"><h3>Baseline to beat</h3><p>Dense only: alpha = 1, top_k = 10, depth = 100.</p></div>
+<div class="panel"><h3>Overfitting alarm</h3><p>If the score drops by 5 points or more from dev to test, we report overfitting.</p></div>
+</div></div></div></section>
+
+<!-- 11 Result 1 -->
+<section class="slide" id="slide-11" aria-label="Result 1: the winner beats the baseline"><div class="in">
+<div class="hd"><h2>Result 1: the winner beats the baseline</h2>
+<p class="lead">Winner: <b>top_k = 8, depth = 100, alpha = 0.4012</b>. Relevant passages move up the list, while the text sent to the model stays about the same size.</p></div>
+<div class="cols">
+<div><div class="tabs" role="tablist"><button class="btn on" data-sp="g">Generated dev (n = 663)</button><button class="btn" data-sp="h">Human dev (n = 100)</button></div>
+<div class="res" id="res"></div></div>
+<div class="panel"><p class="big num" id="gain">+5.81 pp</p><p>nDCG@10 gain on <span id="gsplit">generated dev</span></p>
+<h3>What it means</h3><ul><li>The gain is even bigger on real human questions (+10.7 points)</li><li>recall@5 also rises: the right passage is in the top 5 more often</li><li>Same budget: about 1,765 tokens either way</li></ul></div>
+</div></div></section>
+
+<!-- 12 Result 2 -->
+<section class="slide" id="slide-12" aria-label="Result 2: what the GA learned"><div class="in">
+<div class="hd"><h2>Result 2: what the GA learned</h2>
+<p class="lead">The 10 best genomes all agree: <b>collect 100 candidates and give BM25 about 60% of the weight</b> (alpha 0.40 to 0.46).</p></div>
+<div>
+<div class="cols">
+<div class="scroll"><table id="ft"></table></div>
+<div><div class="panel" aria-live="polite" id="fd"></div>
+<p style="margin-top:14px"><b>Our reading:</b> technical documentation is full of exact names (commands, flags, functions), which keyword search matches better than meaning search.</p></div>
+</div>
+<p class="note" style="margin-top:10px">Click a row to see that genome. The winner was 8th on generated questions but 1st on human ones, so it was chosen.</p>
+</div></div></section>
+
+<!-- 13 Result 3 -->
+<section class="slide" id="slide-13" aria-label="Result 3: the search converged quickly"><div class="in">
+<div class="hd"><h2>Result 3: the search converged quickly</h2>
+<p class="lead">The average genome improves fast and levels off after about 6 generations: the population found the good region early.</p></div>
+<div class="cols">
+<img src="curve.png" alt="Best and mean generated-dev fitness per generation over 20 generations: best stays near 0.771 to 0.772, mean rises from 0.751 and levels off near 0.768 to 0.770 after generation 6" style="width:100%;height:auto;background:#fff;border-radius:8px">
+<ul><li>Best: 0.7713 → 0.7719</li><li>Mean: 0.7514 → 0.7687</li><li>Winner already found at generation 1</li><li>A second run with the same seed gave exactly the same curve</li></ul>
+</div>
+<p class="note" style="margin-top:10px">Real run from the report: 40 × 20, fitness on generated dev.</p>
+</div></section>
+
+<!-- 14 Result 4 -->
+<section class="slide" id="slide-14" aria-label="Result 4: it holds on unseen questions"><div class="in">
+<div class="hd"><h2>Result 4: it holds on unseen questions</h2>
+<p class="lead">On the 50 human questions kept aside, nDCG@10 drops by only <b>0.83 points</b>, far below the 5-point alarm: <b>no overfitting.</b></p></div>
+<div>
+<div class="scroll"><table>
+<tr><th>Winner on</th><th class="r">n</th><th class="r">nDCG@10 (95% CI)</th><th class="r">recall@5 (95% CI)</th></tr>
+<tr><td>Human dev</td><td class="r">100</td><td class="r num">0.784 (0.713–0.849)</td><td class="r num">0.860 (0.779–0.915)</td></tr>
+<tr class="win"><td>Human test</td><td class="r">50</td><td class="r num">0.776 (0.682–0.862)</td><td class="r num">0.860 (0.738–0.930)</td></tr>
+<tr><td>Generated test</td><td class="r">222</td><td class="r num">0.800 (0.757–0.842)</td><td class="r num">0.905 (0.860–0.937)</td></tr>
+</table></div>
+<p style="margin-top:14px">With only 50 questions the interval is wide, so 0.776 is an estimate. The larger generated test (0.800) points the same way.</p>
+</div></div></section>
+
+<!-- 15 Demo -->
+<section class="slide" id="slide-15" aria-label="Demonstration"><div class="in">
+<div class="hd"><h2>Demonstration</h2>
+<p class="lead">A local app shows the baseline and the winner side by side and answers with citations, on a laptop with no internet API.</p></div>
+<div class="cols even">
+<ul><li>MacBook Air M2, model qwen3 4B (4 billion parameters) via Ollama</li><li>The 8B model was too slow; 1.7B is the backup</li><li>Out-of-corpus question → the model refuses</li><li>Retrieval takes about 14 ms; generation is the slow part</li></ul>
+<div class="scroll"><table>
+<tr><th>Check</th><th>Limit</th><th>Measured</th></tr>
+<tr><td>First word</td><td class="num">≤ 12 s</td><td class="num">7.4–8.4 s</td></tr>
+<tr><td>One question</td><td class="num">≤ 20 s</td><td class="num">8.8–11.6 s</td></tr>
+<tr><td>Three questions</td><td class="num">≤ 60 s</td><td class="num">33.7 s</td></tr>
+</table></div></div></div></section>
+
+<!-- 16 Limits -->
+<section class="slide" id="slide-16" aria-label="Limits and next steps"><div class="in">
+<div class="hd"><h2>Limits and next steps</h2>
+<p class="lead">The result is solid for retrieval, but a few choices limit what we can claim.</p></div>
+<div class="scroll"><table>
+<tr><th>Limit</th><th>Next step</th></tr>
+<tr><td>Chunk size fixed at 512 tokens</td><td>Pre-build a few sizes and make chunk size a gene</td></tr>
+<tr><td>Only 50 human test questions</td><td>Write more human questions</td></tr>
+<tr><td>Generated questions not checked by hand</td><td>Audit a sample</td></tr>
+<tr><td>We score retrieval, not the answers</td><td>Evaluate answer correctness</td></tr>
+<tr><td>Small genome</td><td>Add a reranker, query expansion, MMR</td></tr>
+</table></div></div></section>
+
+<!-- 17 Conclusion -->
+<section class="slide" id="slide-17" aria-label="Conclusion"><div class="in">
+<div class="hd"><h2>Conclusion</h2>
+<p class="lead">A genetic algorithm can tune RAG retrieval automatically, cheaply and reproducibly.</p></div>
+<div class="cycle" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+<div><b>Better retrieval</b><p>+10.7 points nDCG@10 on human dev over dense only, same text budget</p></div>
+<div><b>Holds on new questions</b><p>Human test: nDCG@10 = 0.776, recall@5 = 0.860, gap 0.83 points</p></div>
+<div><b>Clear lesson</b><p>For technical docs, mix both engines and lean on keywords (alpha ≈ 0.4)</p></div>
+</div></div></section>
+
+<!-- 18 References -->
+<section class="slide" id="slide-18" aria-label="References"><div class="in">
+<div class="hd"><h2>References</h2></div>
+<ol style="font-size:.9em;max-width:90ch;padding-left:1.6em">
+<li>P. Lewis et al., “Retrieval-augmented generation for knowledge-intensive NLP tasks,” NeurIPS, 2020.</li>
+<li>G. V. Cormack, C. L. A. Clarke, S. Büttcher, “Reciprocal rank fusion outperforms Condorcet and individual rank learning methods,” SIGIR, 2009.</li>
+<li>S. Robertson, H. Zaragoza, “The probabilistic relevance framework: BM25 and beyond,” Found. Trends Inf. Retr., 2009.</li>
+<li>K. Järvelin, J. Kekäläinen, “Cumulated gain-based evaluation of IR techniques,” ACM TOIS, 2002.</li>
+<li>S. Xiao et al., “C-Pack: Packaged resources to advance general Chinese embedding,” arXiv:2309.07597, 2023.</li>
+<li>J. Johnson, M. Douze, H. Jégou, “Billion-scale similarity search with GPUs,” IEEE Trans. Big Data, 2019.</li>
+<li>Qwen Team, “Qwen3 technical report,” arXiv:2505.09388, 2025.</li>
+</ol></div></section>
+
+<!-- 19 Thanks -->
+<section class="slide cover" id="slide-19" aria-label="Thank you"><div class="in" style="justify-content:center">
+<h1>Thank you for your attention</h1><p class="sub">Questions?</p>
+</div></section>
+</main>
+
+
+<nav class="nav" aria-label="Slide navigation">
+<span class="count" id="count">1 / 19</span>
+<button class="btn" id="prev" aria-label="Previous slide">← <span class="lbl">Previous</span></button>
+<button class="btn" id="next" aria-label="Next slide"><span class="lbl">Next</span> →</button>
+<button class="btn" id="fs" aria-label="Full screen">⛶ <span class="lbl">Full screen</span></button>
+</nav>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- navigation ---------- */
+const deck=$('deck'),slides=[...deck.querySelectorAll('.slide')],N=slides.length;
+let cur=0;
+const go=i=>{i=Math.max(0,Math.min(N-1,i));slides[i].scrollIntoView({behavior:'smooth',inline:'start',block:'nearest'});};
+const setCur=i=>{cur=i;$('count').textContent=(i+1)+' / '+N;if(location.hash!=='#slide-'+(i+1))history.replaceState(null,'','#slide-'+(i+1));};
+const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting&&e.intersectionRatio>0.6)setCur(slides.indexOf(e.target));},{root:deck,threshold:[0.6]});
+slides.forEach(s=>io.observe(s));
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();go(cur+1);}
+  else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();go(cur-1);}
+  else if(e.key==='Home')go(0);else if(e.key==='End')go(N-1);
+});
+$('fs').onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p&&p.catch&&p.catch(()=>{});}catch(err){}};
+const fromHash=()=>{const m=/^#slide-(\d+)$/.exec(location.hash);if(m){const i=+m[1]-1;if(i>=0&&i<N){slides[i].scrollIntoView({inline:'start',block:'nearest'});setCur(i);}}};
+window.addEventListener('hashchange',fromHash);fromHash();
+
+/* ---------- seeded random ---------- */
+let seed=20261207;
+const rnd=()=>{seed=seed*16807%2147483647;return (seed-1)/2147483646;};
+const gauss=()=>{let u=0,v=0;while(!u)u=rnd();while(!v)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
+
+/* ---------- 6: fusion simulator (toy data) ---------- */
+const P={P1:'docker run --help',P2:'Container overview',P3:'--memory flag (limit RAM)',P4:'Resource constraints page',P5:'Desktop: Resources → RAM limit',P6:'cgroups memory limits',P7:'Image layers',P8:'docker stats command'};
+const REL={P3:2,P6:1,P5:1};
+const dense=['P5','P1','P2','P3','P7','P6','P4','P8'];
+const bm25=['P3','P6','P4','P1','P8','P2','P7','P5'];
+const li=(id,i,extra)=>`<li class="${REL[id]?'rel':''}"><span class="pos">${i+1}</span><span>${id}</span>${extra||''}${REL[id]?'<span class="tag">relevant</span>':''}</li>`;
+$('dl').innerHTML=dense.map((id,i)=>li(id,i,`<span class="note" style="margin:0">${esc(P[id])}</span>`)).join('');
+$('bl').innerHTML=bm25.map((id,i)=>li(id,i,`<span class="note" style="margin:0">${esc(P[id])}</span>`)).join('');
+const ndcg=(list,k)=>{const g=r=>(2**r-1);let d=0;list.slice(0,k).forEach((id,i)=>d+=g(REL[id]||0)/Math.log2(i+2));const ideal=Object.values(REL).sort((a,b)=>b-a);let id=0;ideal.slice(0,k).forEach((r,i)=>id+=g(r)/Math.log2(i+2));return d/id;};
+const drawFus=()=>{
+  const a=+$('alpha').value;$('aval').textContent=a.toFixed(2);
+  const sc=Object.keys(P).map(id=>({id,s:a/(60+dense.indexOf(id)+1)+(1-a)/(60+bm25.indexOf(id)+1)})).sort((x,y)=>y.s-x.s);
+  const mx=sc[0].s,mn=sc[sc.length-1].s;
+  $('fl').innerHTML=sc.map((o,i)=>`<li class="${REL[o.id]?'rel':''}" style="display:grid;grid-template-columns:1.4em 2.4em minmax(0,1fr) auto auto;gap:8px;align-items:center"><span class="pos">${i+1}</span><span>${o.id}</span><span class="bar w" style="width:${(15+85*(o.s-mn)/(mx-mn||1)).toFixed(1)}%"></span><span class="num note" style="margin:0">${o.s.toFixed(4)}</span>${REL[o.id]?'<span class="tag">relevant</span>':'<span></span>'}</li>`).join('');
+  $('nd').textContent=ndcg(sc.map(o=>o.id),5).toFixed(2);
+};
+$('alpha').addEventListener('input',drawFus);
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{$('alpha').value=b.dataset.a;drawFus();});
+drawFus();
+
+/* ---------- simulated fitness landscape (illustration only) ---------- */
+const DEP=[10,20,50,100],DPEN={10:0.025,20:0.012,50:0.004,100:0};
+const fit=g=>{const h=Math.sin(g.k*12.9898+g.d*0.78233+g.a*437.585)*43758.5453;const noise=(h-Math.floor(h)-0.5)*0.002;
+  return 0.772-0.175*(g.a-0.42)**2-DPEN[g.d]-0.0008*(g.k-8)**2+noise;};
+const key=g=>g.k+'|'+g.d+'|'+g.a.toFixed(4);
+const clamp=(x,l,h)=>Math.max(l,Math.min(h,x));
+const mutate=(g,p,force)=>{const c={...g},m={k:false,d:false,a:false};const pick=force?['k','d','a'][Math.floor(rnd()*3)]:null;
+  if(pick==='k'||(!force&&rnd()<p)){c.k=clamp(c.k+(rnd()<0.5?-1:1),5,10);m.k=true;}
+  if(pick==='d'||(!force&&rnd()<p)){c.d=DEP[Math.floor(rnd()*4)];m.d=true;}
+  if(pick==='a'||(!force&&rnd()<p)){c.a=+clamp(c.a+0.15*gauss(),0,1).toFixed(4);m.a=true;}
+  return {c,m};};
+const randG=()=>({k:5+Math.floor(rnd()*6),d:DEP[Math.floor(rnd()*4)],a:+rnd().toFixed(4)});
+
+/* ---------- 10: crossover stepper ---------- */
+let A,B,C,mask=null;
+const cell=(v,cls)=>`<div class="${cls||''}">${v}</div>`;
+const fmt=g=>[g.k,g.d,g.a.toFixed(4)];
+const showX=(mm)=>{
+  $('pA').innerHTML=cell('Parent A','lab')+fmt(A).map(v=>cell(v,'A')).join('');
+  $('pB').innerHTML=cell('Parent B','lab')+fmt(B).map(v=>cell(v,'B')).join('');
+  $('pC').innerHTML=cell('Child','lab')+(C?fmt(C).map((v,i)=>cell(v,(mm&&mm[['k','d','a'][i]])?'M':(mask[i]?'A':'B'))).join(''):'<div></div><div></div><div></div>');
+};
+const newParents=()=>{A={k:10,d:100,a:1};B=randG();C=null;mask=null;$('xmsg').textContent='Parent A is the baseline genome. Parent B is a random genome. Press 1 to make a child.';showX();};
+$('np').onclick=()=>{newParents();A=randG();showX();$('xmsg').textContent='Two random parents. Press 1 to make a child.';};
+$('xo').onclick=()=>{mask=[0,1,2].map(()=>rnd()<0.5?1:0);C={k:mask[0]?A.k:B.k,d:mask[1]?A.d:B.d,a:mask[2]?A.a:B.a};showX();
+  $('xmsg').textContent='Coin flips: '+['top_k','depth','alpha'].map((n,i)=>n+' from '+(mask[i]?'A':'B')).join(', ')+'.';};
+$('mu').onclick=()=>{if(!C){$('xmsg').textContent='Make a child first (button 1).';return;}
+  const r=mutate(C,0.1,true);C=r.c;showX(r.m);const g=Object.keys(r.m).find(k=>r.m[k]);
+  $('xmsg').textContent='Mutated '+({k:'top_k',d:'candidate_depth',a:'alpha'}[g])+'. (In the real GA each gene mutates with probability 0.1; here we force one so you can see it.)';};
+newParents();
+
+/* ---------- 11: GA simulation ---------- */
+const POP=40,GENS=20;
+let pop=[],gen=0,hist=[],seen=new Set(),timer=null,best=null;
+const evalPop=()=>{pop.forEach(g=>{g.f=fit(g);seen.add(key(g));});pop.sort((x,y)=>y.f-x.f);if(!best||pop[0].f>best.f)best={...pop[0]};
+  hist.push({b:best.f,m:pop.reduce((s,g)=>s+g.f,0)/pop.length});};
+const tour=()=>{let w=null;for(let i=0;i<3;i++){const c=pop[Math.floor(rnd()*pop.length)];if(!w||c.f>w.f)w=c;}return w;};
+const initGA=()=>{seed=20261207;gen=0;hist=[];seen=new Set();best=null;pop=[{k:10,d:100,a:1}];while(pop.length<POP)pop.push(randG());evalPop();renderGA();};
+const stepGA=()=>{if(gen>=GENS)return false;
+  const next=pop.slice(0,2).map(g=>({k:g.k,d:g.d,a:g.a}));
+  while(next.length<POP){const p1=tour(),p2=tour();let c;
+    if(rnd()<0.8)c={k:rnd()<0.5?p1.k:p2.k,d:rnd()<0.5?p1.d:p2.d,a:rnd()<0.5?p1.a:p2.a};else c={k:p1.k,d:p1.d,a:p1.a};
+    c=mutate(c,0.1,false).c;next.push(c);}
+  pop=next;gen++;evalPop();renderGA();return gen<GENS;};
+const Y0=0.68,Y1=0.78;
+const drawPop=()=>{const s=document.querySelector('#pop svg'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const L=54,R=16,T=14,Bm=40,x=a=>L+a*(W-L-R),y=f=>T+(1-(clamp(f,Y0,Y1)-Y0)/(Y1-Y0))*(H-T-Bm);
+  let o='';for(let v=0.68;v<=0.7801;v+=0.02){o+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v.toFixed(2)}</text>`;}
+  for(let a=0;a<=1.001;a+=W<520?0.5:0.25)o+=`<text x="${x(a)}" y="${H-Bm+20}" text-anchor="middle">${a.toFixed(2)}</text>`;
+  o+=`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">alpha (dense weight) →</text>`;
+  o+=`<circle cx="${x(1)}" cy="${y(fit({k:10,d:100,a:1}))}" r="9" fill="none" stroke="var(--soft)" stroke-width="2"/>`;
+  const col={10:'#c9a227',20:'#e08a00',50:'#6f8fcf',100:'var(--navy)'};
+  pop.forEach(g=>{o+=`<circle cx="${x(g.a).toFixed(1)}" cy="${y(g.f).toFixed(1)}" r="${3+g.k*0.45}" fill="${col[g.d]}" fill-opacity=".75"/>`;});
+  if(best)o+=`<circle cx="${x(best.a)}" cy="${y(best.f)}" r="12" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  const lg=[[100,'depth 100'],[50,'50'],[20,'20'],[10,'10']];let lx=L+10;
+  lg.forEach(([d,t])=>{o+=`<circle cx="${lx}" cy="${T+10}" r="6" fill="${col[d]}"/><text x="${lx+10}" y="${T+14}">${t}</text>`;lx+=t.length*7+30;});
+  s.innerHTML=o;};
+const drawCurve=()=>{const s=document.querySelector('#curve svg'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const L=50,R=14,T=12,Bm=30,lo=Math.min(0.74,...hist.map(h=>h.m))-0.002,hi=0.775;
+  const x=i=>L+i/GENS*(W-L-R),y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-Bm);
+  let o='';[lo+0.002,(lo+hi)/2,hi].forEach(v=>{o+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v.toFixed(3)}</text>`;});
+  [0,5,10,15,20].forEach(i=>o+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${i}</text>`);
+  const path=k=>hist.map((h,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(h[k]).toFixed(1)).join(' ');
+  o+=`<path d="${path('m')}" fill="none" stroke="#e08a00" stroke-width="2.5"/><path d="${path('b')}" fill="none" stroke="var(--navy)" stroke-width="2.5"/>`;
+  const last=hist[hist.length-1];if(last&&W>360){o+=`<text x="${W-R}" y="${y(last.b)-8}" text-anchor="end" style="fill:var(--navy)">best</text><text x="${W-R}" y="${y(last.m)+18}" text-anchor="end" style="fill:#c06f00">mean</text>`;}
+  s.innerHTML=o;};
+const renderGA=()=>{$('sg').textContent=gen+' / '+GENS;$('su').textContent=seen.size;$('sb').textContent=best?best.f.toFixed(4):'–';
+  $('sbest').textContent=best?`top_k = ${best.k}, depth = ${best.d}, alpha = ${best.a.toFixed(4)}`:'–';drawPop();drawCurve();};
+const stop=()=>{clearInterval(timer);timer=null;$('play').textContent='▶ Play';$('play').classList.add('on');};
+$('play').onclick=()=>{if(timer){stop();return;}if(gen>=GENS)initGA();$('play').textContent='❚❚ Pause';$('play').classList.remove('on');
+  timer=setInterval(()=>{if(!stepGA())stop();},650);};
+$('step').onclick=()=>{stop();stepGA();};
+$('reset').onclick=()=>{stop();initGA();};
+const roPop=new ResizeObserver(drawPop);roPop.observe(document.querySelector('#pop svg'));
+const roCurve=new ResizeObserver(drawCurve);roCurve.observe(document.querySelector('#curve svg'));
+initGA();
+
+/* ---------- 13: results toggle (real data) ---------- */
+const RES={g:{n:'generated dev',b:[0.7310,0.8130,0.7134],w:[0.7891,0.8824,0.7715],t:[1763.3,1765.3]},
+           h:{n:'human dev',b:[0.6774,0.7800,0.6600],w:[0.7845,0.8600,0.7667],t:[1734.9,1776.0]}};
+const drawRes=sp=>{const r=RES[sp],names=['nDCG@10','recall@5','Fitness'];
+  $('res').innerHTML=names.map((nm,i)=>`<div class="k">${nm}</div>
+   <div class="lab">Baseline</div><div class="bar" style="width:${(r.b[i]*100).toFixed(1)}%"></div><div class="v">${r.b[i].toFixed(3)}</div>
+   <div class="lab">Winner</div><div class="bar w" style="width:${(r.w[i]*100).toFixed(1)}%"></div><div class="v">${r.w[i].toFixed(3)}</div>`).join('')+
+   `<div class="k">Mean context tokens</div><div class="lab" style="grid-column:1/-1">${r.t[0]} → ${r.t[1]}</div>`;
+  $('gain').textContent='+'+((r.w[0]-r.b[0])*100).toFixed(2)+' pp';$('gsplit').textContent=r.n;
+  document.querySelectorAll('[data-sp]').forEach(b=>b.classList.toggle('on',b.dataset.sp===sp));};
+document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>drawRes(b.dataset.sp));
+drawRes('g');
+
+/* ---------- 15: finalists (real data) ---------- */
+const FIN=[['cf340a3d76f6',8,0.4169,0.7719,0.7896,0.8824,0.7636,0.7814,0.86],['1acb4f32d50b',6,0.4012,0.7718,0.7886,0.8824,0.7642,0.7811,0.86],
+['f8ef972ae520',9,0.4169,0.7717,0.7896,0.8824,0.7635,0.7814,0.86],['a5ef8725ef70',6,0.4578,0.7717,0.7885,0.8793,0.7610,0.7778,0.86],
+['09d61277d768',10,0.4169,0.7717,0.7896,0.8824,0.7634,0.7814,0.86],['39d80086b437',6,0.4456,0.7716,0.7885,0.8824,0.7623,0.7792,0.86],
+['8b3fd8103738',6,0.4525,0.7716,0.7885,0.8824,0.7610,0.7778,0.86],['27fdcd990542',8,0.4012,0.7715,0.7891,0.8824,0.7667,0.7845,0.86],
+['9fe2e8fd004f',8,0.4354,0.7714,0.7891,0.8808,0.7650,0.7828,0.86],['efd547e63598',8,0.4578,0.7714,0.7890,0.8793,0.7635,0.7811,0.86]];
+let fsel=7;
+const drawFin=()=>{
+  $('ft').innerHTML='<tr><th class="r">#</th><th>Genome</th><th class="r">top_k</th><th class="r">alpha</th><th class="r">Gen. dev</th><th class="r">Human dev</th></tr>'+
+   FIN.map((f,i)=>`<tr data-i="${i}" tabindex="0" style="cursor:pointer;${i===fsel&&i!==7?'outline:2px solid var(--navy);outline-offset:-2px':''}" class="${i===7?'win':''}"><td class="r">${i+1}</td><td>${f[0]}</td><td class="r">${f[1]}</td><td class="r num">${f[2].toFixed(4)}</td><td class="r num">${f[3].toFixed(4)}</td><td class="r num">${f[6].toFixed(4)}</td></tr>`).join('');
+  const f=FIN[fsel],mx=Math.max(...FIN.map(x=>x[6]));
+  $('fd').innerHTML=`<h3>Rank ${fsel+1}: ${f[0]}${fsel===7?' (winner)':''}</h3>
+   <p>top_k = ${f[1]}, candidate_depth = 100, alpha = ${f[2].toFixed(4)}</p>
+   <p><b>Generated dev</b>: fitness ${f[3].toFixed(4)}, nDCG ${f[4].toFixed(4)}, R@5 ${f[5].toFixed(4)}<br>
+   <b>Human dev</b>: fitness ${f[6].toFixed(4)}, nDCG ${f[7].toFixed(4)}, R@5 ${f[8].toFixed(4)}</p>
+   <p>${fsel===7?'Highest human-dev fitness of the ten, so it is chosen.':'Human-dev fitness is '+((mx-f[6])*1e4).toFixed(0)+' × 10⁻⁴ below the winner.'}</p>
+   <p class="note">All ten use depth 100 and alpha 0.40–0.46.</p>`;
+  $('ft').querySelectorAll('tr[data-i]').forEach(r=>{r.onclick=()=>{fsel=+r.dataset.i;drawFin();};r.onkeydown=e=>{if(e.key==='Enter'){fsel=+r.dataset.i;drawFin();}};});
+};
+drawFin();
+}
+</script>
+</body>
+</html>
