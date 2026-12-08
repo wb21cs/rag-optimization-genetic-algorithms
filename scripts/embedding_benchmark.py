@@ -33,9 +33,9 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-import faiss
 import numpy as np
 
+from ragopt._faiss import faiss, set_faiss_threads
 from ragopt.dataset import (
     canonical_jsonl_bytes,
     corpus_hash,
@@ -345,7 +345,7 @@ def run_model(
     vectors = np.asarray(vectors, dtype=np.float32)
     dim = int(vectors.shape[1])
 
-    faiss.omp_set_num_threads(threads)
+    set_faiss_threads(threads)
     index = faiss.IndexFlatIP(dim)
     build_started = time.perf_counter()
     index.add(vectors)
