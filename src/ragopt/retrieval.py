@@ -23,7 +23,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
-from ragopt._faiss import faiss, set_faiss_threads
+from ragopt._faiss import faiss, pin_search_thread, set_faiss_threads
 from ragopt.prompt import Passage
 
 MODELS_PATH = Path("config/models.toml")
@@ -225,6 +225,7 @@ class DenseRetriever:
         """Return passage IDs for each row of ``query_vectors``, best first."""
         if k <= 0:
             return [[] for _ in range(len(query_vectors))]
+        pin_search_thread()
         _, indices = self.index.search(np.asarray(query_vectors, dtype=np.float32), k)
         return [
             [self.passage_ids[int(index)] for index in row if int(index) >= 0] for row in indices
