@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import math
 import os
 import platform
@@ -36,6 +35,17 @@ from typing import Any
 
 import faiss
 import numpy as np
+
+from ragopt.dataset import (
+    canonical_jsonl_bytes,
+    corpus_hash,
+    expected_split_hash,
+    file_sha256,
+    read_jsonl,
+    split_questions,
+    write_json,
+)
+from ragopt.index import encode_passages
 
 # Full 40-hex Hugging Face revisions are the only stable pin (HF docs).
 CANDIDATES: dict[str, dict[str, Any]] = {
@@ -52,34 +62,6 @@ CANDIDATES: dict[str, dict[str, Any]] = {
         "query_prefix": "",
     },
 }
-
-
-def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    with path.open(encoding="utf-8-sig") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
-
-
-def write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def corpus_hash(passages: list[dict[str, Any]]) -> str:
-    digest = hashlib.sha256()
-    for passage in sorted(passages, key=lambda item: item["passage_id"]):
-        digest.update(passage["passage_id"].encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(passage["text"].encode("utf-8"))
-        digest.update(b"\0")
-    return digest.hexdigest()
-
-
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def versions() -> dict[str, str]:
@@ -114,31 +96,6 @@ def hardware(threads: int) -> dict[str, Any]:
         "cuda_available": cuda,
         "gpu": gpu,
     }
-
-
-def canonical_jsonl_bytes(items: list[dict[str, Any]]) -> bytes:
-    """The freeze canonicalisation from scripts/human_eval.py, so hashes match."""
-    return b"".join(
-        json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode() + b"\n"
-        for item in items
-    )
-
-
-def split_questions(path: Path, split: str) -> list[dict[str, Any]]:
-    return [item for item in read_jsonl(path) if item.get("split") == split]
-
-
-def expected_split_hash(path: Path, split: str) -> str | None:
-    """Read ``<hash>  <file>#split=<split>`` from the sibling .sha256 freeze file."""
-    sidecar = path.with_suffix(".sha256")
-    if not sidecar.exists():
-        return None
-    suffix = f"{path.name}#split={split}"
-    for line in sidecar.read_text(encoding="utf-8").splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[1] == suffix:
-            return parts[0]
-    return None
 
 
 def token_lengths(
@@ -353,36 +310,6 @@ def retrieval_metrics(
             for domain, scores in sorted(per_domain.items())
         },
     }
-
-
-def encode_passages(
-    model: Any, texts: list[str], out_dir: Path, batch_size: int, chunk: int = 1000
-) -> tuple[np.ndarray, int]:
-    """Encode in checkpointed chunks so an interrupted build resumes, not restarts."""
-    checkpoint = out_dir / "vectors.partial.npy"
-    vectors: np.ndarray | None = None
-    start = 0
-    if checkpoint.exists():
-        cached = np.load(checkpoint)
-        if cached.shape[0] <= len(texts):
-            start = int(cached.shape[0])
-            vectors = np.empty((len(texts), cached.shape[1]), dtype=np.float32)
-            vectors[:start] = cached
-            print(f"resuming {start}/{len(texts)} cached passage vectors", flush=True)
-    if vectors is None:
-        vectors = np.empty((len(texts), int(model.get_sentence_embedding_dimension())), np.float32)
-
-    for chunk_start in range(start, len(texts), chunk):
-        chunk_end = min(chunk_start + chunk, len(texts))
-        vectors[chunk_start:chunk_end] = model.encode(
-            texts[chunk_start:chunk_end],
-            batch_size=batch_size,
-            normalize_embeddings=True,
-            convert_to_numpy=True,
-            show_progress_bar=True,
-        )
-        np.save(checkpoint, vectors[:chunk_end])
-    return vectors[: len(texts)], start
 
 
 def run_model(

@@ -4,11 +4,10 @@ School project: optimize a retrieval-augmented generation (RAG) pipeline with a
 genetic algorithm (GA) over four documentation corpora (Python, Docker,
 PostgreSQL, Git).
 
-The evaluation and model-check commands still parse their arguments and exit
-non-zero with `not implemented` until their pipeline tickets land. The fixed
-prompt renderer and its token-budget enforcement live in
-`src/ragopt/prompt.py`; `ragopt-index` builds the combined vector cache and the
-demo surfaces are described below.
+`ragopt-index` builds the shared 512-token vector index used by evaluation and
+the demo; `ragopt-eval` scores a pipeline config with the ADR 0001 post-render
+metrics. The GA runner lands with #43. The fixed prompt renderer and its
+token-budget enforcement live in `src/ragopt/prompt.py`.
 
 ## Setup
 
@@ -29,8 +28,8 @@ make test
 | Target | What it does | Artifacts |
 |---|---|---|
 | `make setup` | Sync the environment and dev tools | `.venv/` |
-| `make index [ARGS=...]` | Embed all passages into the combined vector cache (resumable) | `data/index/` |
-| `make eval CONFIG=... [SPLIT=dev]` | Score one pipeline config on one split | `runs/<run_id>/` |
+| `make index [ARGS=...]` | Embed all passages into `data/index/512/` (resumable) | `data/index/512/` |
+| `make eval [CONFIG=...] [SPLIT=dev]` | Score a config on generated and human questions for one split | `runs/<run_id>/` |
 | `make demo [ARGS=...]` | Preflight, warm up and open the local Gradio demo | — |
 | `make demo-precompute` | Answer the 5 demo questions with the baseline config | `data/demo/` |
 | `make test` | Run pytest | — |
@@ -63,10 +62,11 @@ answers one hidden warm-up question before opening the page. The five
 presentation questions live in `config/demo/questions.jsonl` and are never used
 in evaluation.
 
-`config/demo/demo.toml` picks the baseline and tuned pipeline configs. Until
-#41 freezes `config/pipeline/baseline.toml` and a GA winner exists, both point
-at `config/demo/provisional.toml` (512-token chunks, `k = 5`), so the genome
-diff is empty. Swap the paths there when they land.
+`config/demo/demo.toml` picks the baseline and tuned pipeline configs.
+`config/pipeline/baseline.toml` now scores the shared `data/index/512/` index;
+until #43 writes `config/pipeline/winner.toml`, the demo keeps both panels on
+the small fixture index so it runs without the full corpus. Swap the paths
+there when the winner lands.
 
 ## Machine configuration
 
