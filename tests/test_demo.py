@@ -161,6 +161,22 @@ def test_pipeline_config_rejects_out_of_range_genes(tmp_path: Path) -> None:
         load_pipeline_config(write_config(tmp_path / "d.toml", alpha=1.5, index=tmp_path))
 
 
+def test_pipeline_config_reads_the_sampler_pins(tmp_path: Path) -> None:
+    path = write_config(tmp_path / "c.toml", index=tmp_path)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(
+            "top_k = 20\ntop_p = 0.5\nmin_p = 0.1\nrepeat_penalty = 1.2\nnum_parallel = 2\n"
+        )
+
+    config = load_pipeline_config(path)
+
+    assert config.sampler_top_k == 20
+    assert config.top_p == 0.5
+    assert config.min_p == 0.1
+    assert config.repeat_penalty == 1.2
+    assert config.num_parallel == 2
+
+
 def test_genome_diff_lists_changed_genes(tmp_path: Path) -> None:
     a = load_pipeline_config(write_config(tmp_path / "a.toml", top_k=4, index=tmp_path))
     b = load_pipeline_config(write_config(tmp_path / "b.toml", top_k=6, alpha=0.5, index=tmp_path))

@@ -43,6 +43,11 @@ class PipelineConfig:
     num_predict: int
     temperature: float
     seed: int
+    sampler_top_k: int = 40
+    top_p: float = 0.9
+    min_p: float = 0.0
+    repeat_penalty: float = 1.1
+    num_parallel: int = 1
 
     def genome(self) -> dict[str, int | float]:
         return {field: getattr(self, field) for field in GENOME_FIELDS}
@@ -71,6 +76,11 @@ def load_pipeline_config(path: Path) -> PipelineConfig:
             num_predict=int(generation["num_predict"]),
             temperature=float(generation["temperature"]),
             seed=int(generation["seed"]),
+            sampler_top_k=int(generation.get("top_k", 40)),
+            top_p=float(generation.get("top_p", 0.9)),
+            min_p=float(generation.get("min_p", 0.0)),
+            repeat_penalty=float(generation.get("repeat_penalty", 1.1)),
+            num_parallel=int(generation.get("num_parallel", 1)),
         )
     except KeyError as error:
         raise PipelineConfigError(f"{path}: missing key {error}") from error
@@ -85,6 +95,16 @@ def load_pipeline_config(path: Path) -> PipelineConfig:
         raise PipelineConfigError(f"{path}: alpha={parsed.alpha} is outside 0..1")
     if parsed.num_ctx != NUM_CTX:
         raise PipelineConfigError(f"{path}: num_ctx must be {NUM_CTX}, got {parsed.num_ctx}")
+    if parsed.sampler_top_k < 0:
+        raise PipelineConfigError(f"{path}: generation top_k must be non-negative")
+    if not 0.0 <= parsed.top_p <= 1.0:
+        raise PipelineConfigError(f"{path}: top_p={parsed.top_p} is outside 0..1")
+    if not 0.0 <= parsed.min_p <= 1.0:
+        raise PipelineConfigError(f"{path}: min_p={parsed.min_p} is outside 0..1")
+    if parsed.repeat_penalty <= 0.0:
+        raise PipelineConfigError(f"{path}: repeat_penalty must be positive")
+    if parsed.num_parallel < 1:
+        raise PipelineConfigError(f"{path}: num_parallel must be at least 1")
     return parsed
 
 

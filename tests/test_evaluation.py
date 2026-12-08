@@ -290,5 +290,10 @@ def test_baseline_eval_manifest_carries_adr_fields(workspace) -> None:
     assert manifest["k_genomes_evaluated"] == 1
     assert manifest["bootstrap"]["resamples"] == 10_000
     assert manifest["fitness"] == {"ndcg_k": 10, "lambda": 0.01}
+    assert manifest["sampler"]["top_k"] == 40
+    assert manifest["sampler"]["top_p"] == 0.9
+    assert manifest["sampler"]["min_p"] == 0.0
+    assert manifest["sampler"]["repeat_penalty"] == 1.1
+    assert manifest["sampler"]["num_parallel"] == 1
     assert manifest["guards"]["generated_dev"]["status"] == "not_applicable"
     assert set(manifest["retrieval_sha256"]) == {"generated_dev", "human_dev"}
