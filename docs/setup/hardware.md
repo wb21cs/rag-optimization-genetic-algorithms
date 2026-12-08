@@ -300,6 +300,48 @@ Before measuring on macOS, the demo and the test suite aborted on the M2:
 the torch and faiss-cpu wheels each ship `libomp.dylib`. The fix and the
 measured workaround are in `src/ragopt/_faiss.py`.
 
+### Demo on the GA winner (#55)
+
+Measured 2026-12-08 on Laptop C after wiring `config/demo/demo.toml` to the
+real baseline and the GA winner. Same model, server settings and index as #24
+above.
+
+| Setting | Value |
+|---|---|
+| Baseline | `config/pipeline/baseline.toml`: `top_k` 10, `candidate_depth` 100, `alpha` 1.0 (precomputed with `make demo-precompute`, no stale warning) |
+| Tuned | `config/pipeline/winner.toml`, genome `27fdcd990542` from run `2026-12-08T04-30-46-958461Z` (#43): `top_k` 8, `candidate_depth` 100, `alpha` 0.4012 |
+
+**Cold start**: `make demo` reaches the warm-up's first streamed token
+**16.2 s** after launch (model load 0.8 s, TTFT 8.2 s); the page is up right
+after.
+
+**One question, end to end** (tuned side, live; first time each question is
+asked):
+
+| Question | Context tokens | Retrieval | TTFT | Decode | Total |
+|---|---|---|---|---|---|
+| Python | 1,877 | 14 ms | 8.0 s | 27.1 tok/s | 11.3 s |
+| Docker | 1,859 | 14 ms | 8.0 s | 27.3 tok/s | 11.6 s |
+| PostgreSQL | 1,748 | 14 ms | 7.4 s | 27.7 tok/s | 10.7 s |
+| Git | 1,914 | 14 ms | 8.2 s | 27.3 tok/s | 10.4 s |
+| Out-of-corpus | 1,958 | 14 ms | 8.4 s | 29.5 tok/s | 8.8 s |
+
+**Three-question segment** (Python, Docker, PostgreSQL, sum of first asks):
+**33.7 s**. All bars still pass: TTFT 7.4–8.4 s (≤ 12 s), one question
+8.8–11.6 s (≤ 20 s, well under the 60 s target of #24), three questions
+33.7 s (≤ 60 s). The winner's hybrid retrieval (`alpha` 0.4012) adds no
+measurable retrieval time; the out-of-corpus question still refuses.
+
+`ragopt-ask` on the same settings (Docker question, winner): retrieval 21 ms,
+TTFT 8.0 s, total 11.7 s, cited answer, no warnings.
+
+**Crash found and fixed while measuring.** The first request segfaulted
+inside `faiss.search`: OpenMP's thread count is per thread, so the
+single-thread pin set at import only covered the main thread and Gradio's
+worker threads searched with 8 threads. `DenseRetriever.search` now re-pins on
+the calling thread (`ragopt._faiss.pin_search_thread`). The #24 numbers above
+predate this fix; that run did not hit the crash.
+
 ### Fallback ladder
 
 Only if a row comes back `smoke-only` because of a spill:

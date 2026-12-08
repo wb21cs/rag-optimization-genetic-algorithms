@@ -128,14 +128,34 @@ def runtime(tmp_path: Path, corpus) -> DemoRuntime:
     return rt
 
 
-def test_committed_demo_wiring_loads_and_fixture_index_is_consistent() -> None:
+def test_committed_demo_wiring_points_at_baseline_and_winner() -> None:
     settings = load_demo_settings()
+    assert settings.baseline == Path("config/pipeline/baseline.toml")
+    assert settings.tuned == Path("config/pipeline/winner.toml")
     for path in (settings.baseline, settings.tuned):
         config = load_pipeline_config(path)
         assert config.num_ctx == 4096
-        assert index_problems(config.index) == []
-        rows = (config.index / "passages.jsonl").read_text(encoding="utf-8").splitlines()
-        assert np.load(config.index / "vectors.npy").shape == (len(rows), 384)
+        assert config.index == Path("data/index/512")
+
+
+def test_committed_demo_index_is_consistent_where_built() -> None:
+    """The 512 index is git-ignored; check it only on machines that built it."""
+    index = load_pipeline_config(load_demo_settings().tuned).index
+    if index_problems(index):
+        pytest.skip(f"{index} not built on this machine")
+    rows = (index / "passages.jsonl").read_text(encoding="utf-8").splitlines()
+    assert np.load(index / "vectors.npy").shape == (len(rows), 384)
+
+
+@pytest.mark.parametrize(
+    "path", ["config/demo/fixture-baseline.toml", "config/demo/fixture-tuned.toml"]
+)
+def test_fixture_demo_configs_and_index_are_consistent(path: str) -> None:
+    config = load_pipeline_config(Path(path))
+    assert config.num_ctx == 4096
+    assert index_problems(config.index) == []
+    rows = (config.index / "passages.jsonl").read_text(encoding="utf-8").splitlines()
+    assert np.load(config.index / "vectors.npy").shape == (len(rows), 384)
 
 
 def test_demo_questions_cover_each_domain_and_never_overlap_eval() -> None:
