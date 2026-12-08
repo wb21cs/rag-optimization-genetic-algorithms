@@ -21,9 +21,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import faiss
 import numpy as np
 
+from ragopt._faiss import faiss, set_faiss_threads
 from ragopt.dataset import corpus_hash, file_sha256, read_jsonl, write_json
 from ragopt.retrieval import (
     EmbeddingConfig,
@@ -229,7 +229,7 @@ def build_index(
     vectors = np.asarray(vectors, dtype=np.float32)
     dimension = int(vectors.shape[1])
 
-    faiss.omp_set_num_threads(threads)
+    set_faiss_threads(threads)
     faiss_index = faiss.IndexFlatIP(dimension)
     faiss_index.add(vectors)
     faiss_path = index_dir / "index.faiss"

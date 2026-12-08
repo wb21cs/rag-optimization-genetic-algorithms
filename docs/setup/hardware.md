@@ -252,6 +252,54 @@ The 4B clears all three with margin; the 8B fails TTFT by 2× and does not
 enter the demo. The 1.7B remains the demo-day fallback. TTFT is dominated by
 prefill, so a longer prompt eats the margin first.
 
+### Demo timing on the M2 (#24)
+
+Measured 2026-12-08 on Laptop C with the built demo (`ragopt-demo`,
+`ragopt-ask`) on the real 512 index, not the estimate above.
+
+| Setting | Value |
+|---|---|
+| Model | `qwen3:4b-instruct-2507-q4_K_M` (`0edcdef34593`), f16 KV, `num_ctx` 4096 |
+| Server | Ollama **0.40.21** (not the 0.40.18 pin), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_CONTEXT_LENGTH=4096`, on its own port while the tray app stayed open and idle |
+| Index | `data/index/512`, **31,925 passages** (M2 corpus build; the Linux reference is 31,939, PostgreSQL 7,108 vs 7,122) |
+| Pipeline | `config/pipeline/baseline.toml` on both demo sides (no winner yet): `top_k` 10, `candidate_depth` 100, `alpha` 1.0 |
+| Questions | the five in `config/demo/questions.jsonl`, each asked once |
+
+**Cold start** (model unloaded, fresh process): `make demo` reaches the first
+streamed token of the hidden warm-up question **20.0 s** after launch (model
+load 1.5 s, TTFT 10.3 s) and the page is up at **22.0 s**.
+
+**One question, end to end** (warm process, first time each question is asked):
+
+| Question | Context tokens | Passages used | Retrieval | TTFT | Decode | Total |
+|---|---|---|---|---|---|---|
+| Python | 1,754 | 6 of 10 | 40 ms | 7.6 s | 27.0 tok/s | 10.9 s |
+| Docker | 1,977 | 7 of 10 | 45 ms | 8.7 s | 26.8 tok/s | 12.4 s |
+| PostgreSQL | 1,628 | 5 of 10 | 15 ms | 7.1 s | 27.4 tok/s | 9.9 s |
+| Git | 1,972 | 6 of 10 | 21 ms | 8.6 s | 27.0 tok/s | 10.7 s |
+| Out-of-corpus | 1,881 | 6 of 10 | 18 ms | 8.0 s | 29.7 tok/s | 8.4 s |
+
+Prefill runs at ~250 tok/s, so TTFT tracks the rendered prompt (1.8k–2.1k
+tokens). The renderer's 2000-token cap keeps 5–7 of the 10 retrieved passages.
+Retrieval is noise next to generation.
+
+**Three-question segment** (Python, Docker, PostgreSQL back to back):
+**33.2 s**.
+
+| Check | Bar | Measured |
+|---|---|---|
+| TTFT | ≤ 12 s | 7.1–8.7 s |
+| One question end-to-end | ≤ 20 s (and < 60 s) | 8.4–12.4 s |
+| Three questions | ≤ 60 s | 33.2 s |
+
+All three bars pass with margin. Asking the *same* question again in the same
+server returns in 0.5–3.9 s because Ollama reuses the cached prompt prefix
+(TTFT ~0.1 s); those repeats are not representative and are excluded above.
+
+Before measuring on macOS, the demo and the test suite aborted on the M2:
+the torch and faiss-cpu wheels each ship `libomp.dylib`. The fix and the
+measured workaround are in `src/ragopt/_faiss.py`.
+
 ### Fallback ladder
 
 Only if a row comes back `smoke-only` because of a spill:

@@ -20,9 +20,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-import faiss
 import numpy as np
 
+from ragopt._faiss import faiss, set_faiss_threads
 from ragopt.prompt import Passage
 
 MODELS_PATH = Path("config/models.toml")
@@ -255,7 +255,7 @@ class HybridRetriever:
         ]
         self.encoder = encoder
         self.config = config
-        faiss.omp_set_num_threads(config.omp_num_threads)
+        set_faiss_threads(config.omp_num_threads)
         self._dense = DenseRetriever(self.passages, vectors)
         self._bm25 = BM25Retriever(self.passages)
         self._by_id = {passage.passage_id: passage for passage in self.passages}

@@ -233,6 +233,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("warming up (encoder, index, tokenizer, LLM)…", flush=True)
         warm = runtime.warm_up()
         status += f" · warm-up {warm.timings['total_s']} s"
+        print(
+            f"warm-up: first streamed token {time.perf_counter() - started:.1f} s after launch "
+            f"(ttft {warm.timings.get('ttft_s')} s, load {warm.timings.get('load_s')} s, "
+            f"total {warm.timings['total_s']} s)",
+            flush=True,
+        )
     print(f"ready in {time.perf_counter() - started:.1f} s", flush=True)
     build_app(runtime, status).launch(server_name="127.0.0.1", server_port=args.port, share=False)
     return 0
