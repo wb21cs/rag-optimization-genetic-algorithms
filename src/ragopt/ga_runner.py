@@ -69,6 +69,12 @@ from ragopt.tokenizer import QwenTokenCounter, TokenCounter
 WINNER_CONFIG = Path("config/pipeline/winner.toml")
 
 
+def _log(message: str) -> None:
+    """Print one UTC-stamped progress line so long runs never look stalled."""
+    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    print(f"{stamp} {message}", flush=True)
+
+
 class GAError(ValueError):
     """The GA inputs, constraints or test ledger are not usable."""
 
@@ -171,12 +177,22 @@ def search(
     for generation in range(budget.generations):
         started = time.perf_counter()
         new_count = 0
-        for genome in population:
+        pending = [genome for genome in population if genome.genome_id() not in results]
+        if progress is not None:
+            progress(
+                f"generation {generation + 1}/{budget.generations}: "
+                f"evaluating {len(pending)} new genomes"
+            )
+        for genome in pending:
             genome_id = genome.genome_id()
-            if genome_id not in results:
-                results[genome_id] = evaluate(genome)
-                first_generation[genome_id] = generation
-                new_count += 1
+            results[genome_id] = evaluate(genome)
+            first_generation[genome_id] = generation
+            new_count += 1
+            if progress is not None and (new_count % 10 == 0 or new_count == len(pending)):
+                progress(
+                    f"generation {generation + 1}/{budget.generations}: "
+                    f"{new_count}/{len(pending)} new genomes evaluated"
+                )
 
         ordered = sorted(
             population,
@@ -203,7 +219,8 @@ def search(
             progress(
                 f"generation {generation + 1}/{budget.generations}: "
                 f"best={stats.best_fitness:.6f} mean={stats.mean_fitness:.6f} "
-                f"evaluated={stats.n_evaluated} new={stats.n_new}"
+                f"evaluated={stats.n_evaluated} new={stats.n_new} "
+                f"wall={stats.wall_seconds:.1f}s"
             )
 
         if generation == budget.generations - 1:
@@ -336,13 +353,20 @@ def run_ga(
     bootstrap_config = eval_config["bootstrap"]
     guard_key = f"recall@{recall_k}"
 
+    _log(f"loading index {config.index}")
     index: LoadedIndex = load_index(config.index)
+    _log(
+        f"index ready: {len(index.passages)} passages, "
+        f"key={index.index_key[:12]}, vectors={index.vectors.shape}"
+    )
     passages_by_id: dict[str, PassageRecord] = {
         passage.passage_id: passage for passage in index.passages
     }
     gold_index = GoldIndex(index.passages)
     dense = DenseRetriever(index.passages, index.vectors)
+    _log("building BM25 index")
     bm25 = BM25Retriever(index.passages)
+    _log("BM25 index ready")
     encoder = encoder or load_encoder(embedding)
 
     def prepare(name: str, path: Path, split: str, limit_questions: int) -> PreparedSplit:
@@ -358,6 +382,7 @@ def run_ga(
             normalize_embeddings=embedding.normalize_embeddings,
             batch_size=batch_size,
             limit=limit_questions,
+            progress=_log,
         )
 
     generated_dev = prepare("generated_dev", generated_path, "dev", limit)
@@ -395,18 +420,28 @@ def run_ga(
         return evaluate
 
     baseline = Genome.baseline()
+    _log("scoring baseline on generated dev and human dev")
     baseline_generated = evaluate_on(generated_dev)(baseline)
     baseline_human = evaluate_on(human_dev)(baseline)
     baseline_recall = float(baseline_generated.summary[guard_key])
     threshold = baseline_recall - tolerance
+    _log(
+        f"baseline: generated fitness={baseline_generated.summary['fitness']:.6f} "
+        f"{guard_key}={baseline_recall:.6f}; human fitness={baseline_human.summary['fitness']:.6f}"
+    )
 
+    _log(
+        f"search start: {budget.name} {budget.population}x{budget.generations} "
+        f"(max {budget.max_evaluations} evaluations), seed={seed}"
+    )
     result = search(
         baseline=baseline,
         budget=budget,
         seed=seed,
         evaluate=evaluate_on(generated_dev),
-        progress=print,
+        progress=_log,
     )
+    _log(f"search finished: {len(result.results)} genomes evaluated")
 
     passers = [
         genome_id
@@ -418,6 +453,11 @@ def run_ga(
             -float(result.results[genome_id].summary["fitness"]),
             genome_id,
         )
+    )
+    _log(
+        f"guard: {len(passers)}/{len(result.results)} genomes pass "
+        f"{guard_key} >= {threshold:.6f}; re-scoring {min(len(passers), finalist_count)} finalists "
+        "on human dev"
     )
     finalists: list[Finalist] = []
     for genome_id in passers[:finalist_count]:
@@ -440,16 +480,22 @@ def run_ga(
         ),
     )
     winner = ordered_finalists[0] if ordered_finalists else None
+    if winner is None:
+        _log("constraint failure: no finalist passed the guard")
+    else:
+        _log(f"winner selected: {winner.genome.genome_id()}")
 
     test_splits: dict[str, PreparedSplit] = {}
     winner_human_test: GenomeResult | None = None
     winner_generated_test: GenomeResult | None = None
     if winner is not None and not smoke and not skip_test:
+        _log("preparing and scoring the one-shot test splits")
         generated_test = prepare("generated_test", generated_path, "test", 0)
         human_test = prepare("human_test", human_path, "test", 0)
         test_splits = {"generated_test": generated_test, "human_test": human_test}
         winner_generated_test = evaluate_on(generated_test)(winner.genome)
         winner_human_test = evaluate_on(human_test)(winner.genome)
+        _log("test scoring complete")
 
     def summary(genome_result: GenomeResult) -> dict[str, Any]:
         return with_intervals(
@@ -733,6 +779,7 @@ def run_ga(
             run_id=run_id,
         )
 
+    _log(f"writing artifacts to {run_dir}")
     write_json(run_dir / "manifest.json", manifest)
     _write_jsonl(run_dir / "genomes.jsonl", genome_rows)
     write_json(run_dir / "learning-curve.json", learning_curve)
@@ -753,27 +800,24 @@ def run_ga(
             run_id=run_id,
         )
 
-    print(
+    _log(
         f"run {run_id}: baseline generated={baseline_generated_summary['fitness']:.6f} "
-        f"human={baseline_human_summary['fitness']:.6f}",
-        flush=True,
+        f"human={baseline_human_summary['fitness']:.6f}"
     )
     if winner is None:
-        print(
+        _log(
             f"constraint failure: no genome passed {guard_key} >= "
-            f"{baseline_recall:.6f} - {tolerance * 100:.1f} pp",
-            flush=True,
+            f"{baseline_recall:.6f} - {tolerance * 100:.1f} pp"
         )
     else:
-        print(
+        _log(
             f"run {run_id}: winner={winner_id} "
             f"generated={winner_generated_summary['fitness']:.6f} "
-            f"human={winner_human_summary['fitness']:.6f}",
-            flush=True,
+            f"human={winner_human_summary['fitness']:.6f}"
         )
         if test_scored:
-            print("test splits scored once; see the manifest and the test ledger", flush=True)
-    print(f"artifacts: {run_dir}", flush=True)
+            _log("test splits scored once; see the manifest and the test ledger")
+    _log(f"artifacts: {run_dir}")
 
     return GARun(
         run_dir=run_dir,

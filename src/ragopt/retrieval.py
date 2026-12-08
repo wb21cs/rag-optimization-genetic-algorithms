@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,7 +143,14 @@ def index_problems(index_dir: Path) -> list[str]:
 
 
 class BM25Retriever:
-    """Lexical retriever over the same passage order as the dense index."""
+    """Lexical retriever over the same passage order as the dense index.
+
+    ``rank_bm25`` scores every document in Python on every query. The split
+    precompute issues 663 queries, so this class builds an inverted index once
+    and evaluates the same BM25 formula with NumPy postings instead. Scores and
+    rankings are identical to ``BM25Okapi.get_scores``; the test suite checks
+    that equality, including duplicate query terms and tie-breaking.
+    """
 
     def __init__(self, passages: Sequence[PassageRecord]) -> None:
         from rank_bm25 import BM25Okapi
@@ -151,13 +159,43 @@ class BM25Retriever:
         self._corpus = [tokenize(passage.text) for passage in passages]
         self._bm25 = BM25Okapi(self._corpus)
 
+        postings: dict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
+        for doc_id, frequencies in enumerate(self._bm25.doc_freqs):
+            for term, frequency in frequencies.items():
+                if frequency:
+                    doc_ids, values = postings[term]
+                    doc_ids.append(doc_id)
+                    values.append(frequency)
+        self._postings = {
+            term: (
+                np.asarray(doc_ids, dtype=np.intp),
+                np.asarray(values, dtype=np.float64),
+            )
+            for term, (doc_ids, values) in postings.items()
+        }
+        self._doc_len = np.asarray(self._bm25.doc_len, dtype=np.float64)
+        self._avgdl = float(self._bm25.avgdl)
+        self._k1 = float(self._bm25.k1)
+        self._b = float(self._bm25.b)
+        self._idf = self._bm25.idf
+        self._n_docs = len(self._doc_len)
+
     def top(self, query: str, k: int) -> list[str]:
         if k <= 0:
             return []
         tokens = tokenize(query)
         if not tokens:
             return []
-        scores = self._bm25.get_scores(tokens)
+        scores = np.zeros(self._n_docs, dtype=np.float64)
+        for token in tokens:
+            entry = self._postings.get(token)
+            if entry is None:
+                continue
+            doc_ids, frequencies = entry
+            denominator = frequencies + self._k1 * (
+                1.0 - self._b + self._b * self._doc_len[doc_ids] / self._avgdl
+            )
+            scores[doc_ids] += self._idf[token] * (frequencies * (self._k1 + 1.0) / denominator)
         # Deterministic tie-break on passage index; argsort alone is not stable.
         order = np.lexsort((np.arange(scores.size), -scores))[:k]
         return [self.passage_ids[int(index)] for index in order]

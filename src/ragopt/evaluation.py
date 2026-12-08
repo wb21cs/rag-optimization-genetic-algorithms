@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import time
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,7 +53,7 @@ from ragopt.scoring import (
     genome_cache_key,
     genome_id,
     retrieval_sha256,
-    score_question,
+    score_questions,
     summarise,
 )
 from ragopt.tokenizer import QwenTokenCounter, TokenCounter
@@ -129,8 +129,10 @@ def prepare_split(
     normalize_embeddings: bool = True,
     batch_size: int = 32,
     limit: int = 0,
+    progress: Callable[[str], None] | None = None,
 ) -> PreparedSplit:
     """Verify one frozen split and precompute dense/BM25 top-100 lists."""
+    started = time.perf_counter()
     frozen = verify_frozen_split(path, split)
 
     rows = list(frozen.questions)
@@ -144,6 +146,14 @@ def prepare_split(
     questions = tuple(rows)
     gold = tuple(frozenset(gold_index.ids_for(question)) for question in questions)
     n_unscorable = sum(1 for ids in gold if not ids)
+    if progress:
+        progress(
+            f"{name}: verified {frozen.n_total} questions; "
+            f"scoring {len(questions)} ({n_unscorable} without gold)"
+        )
+
+    if progress:
+        progress(f"{name}: encoding {len(questions)} queries")
     query_vectors = encoder.encode(
         [query_prefix + question["question"] for question in questions],
         batch_size=batch_size,
@@ -152,11 +162,16 @@ def prepare_split(
         show_progress_bar=False,
     )
     dense_lists = dense.search(np.asarray(query_vectors, dtype=np.float32), PRECOMPUTED_DEPTH)
+    if progress:
+        progress(f"{name}: dense top-{PRECOMPUTED_DEPTH} ready")
+
+    if progress:
+        progress(f"{name}: BM25 top-{PRECOMPUTED_DEPTH} for {len(questions)} queries")
     bm25_lists = [
         tuple(bm25.top(question["question"], PRECOMPUTED_DEPTH)) for question in questions
     ]
 
-    return PreparedSplit(
+    split_result = PreparedSplit(
         name=name,
         path=path,
         split=split,
@@ -169,6 +184,9 @@ def prepare_split(
         n_total=frozen.n_total,
         n_unscorable=n_unscorable,
     )
+    if progress:
+        progress(f"{name}: prepared in {time.perf_counter() - started:.1f}s")
+    return split_result
 
 
 def evaluate_genome(
@@ -198,9 +216,8 @@ def evaluate_genome(
     depth = int(genome["candidate_depth"])
     top_k = int(genome["top_k"])
     started = time.perf_counter()
-    metrics: list[QuestionMetrics] = []
     ranked_ids: list[tuple[str, ...]] = []
-    for row, question in enumerate(split.questions):
+    for row in range(split.n):
         ranked = fuse(
             split.dense[row],
             split.bm25[row],
@@ -209,23 +226,22 @@ def evaluate_genome(
             top_k=top_k,
             rrf_k=rrf_k,
         )
-        metrics.append(
-            score_question(
-                question=str(question["question"]),
-                ranked_ids=ranked,
-                gold_ids=set(split.gold[row]),
-                passages_by_id=passages_by_id,
-                template=template,
-                counter=counter,
-                ndcg_k=ndcg_k,
-            )
-        )
         ranked_ids.append(tuple(ranked))
+
+    metrics = score_questions(
+        questions=[str(question["question"]) for question in split.questions],
+        ranked_ids=ranked_ids,
+        gold_ids=[set(ids) for ids in split.gold],
+        passages_by_id=passages_by_id,
+        template=template,
+        counter=counter,
+        ndcg_k=ndcg_k,
+    )
 
     result = GenomeResult(
         genome_id=genome_id(genome),
         genome=dict(genome),
-        metrics=tuple(metrics),
+        metrics=metrics,
         summary=summarise(metrics, lambda_=lambda_),
         ranked_ids=tuple(ranked_ids),
         retrieval_sha256=retrieval_sha256(ranked_ids),

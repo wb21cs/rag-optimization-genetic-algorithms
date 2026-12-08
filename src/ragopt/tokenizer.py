@@ -7,6 +7,7 @@ The Qwen3 tokenizer is pinned in ``config/models.toml`` so the prompt renderer
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -54,3 +55,17 @@ class QwenTokenCounter:
     def count(self, text: str) -> int:
         # The budget covers the rendered text, not chat-template control tokens.
         return len(self.tokenizer.encode(text, add_special_tokens=False).ids)
+
+    def count_many(self, texts: Sequence[str]) -> list[int]:
+        """Count a batch in one call; the tokenizer releases the GIL and parallelises."""
+        if not texts:
+            return []
+        return [len(item.ids) for item in self.tokenizer.encode_batch(list(texts))]
+
+
+def count_many(counter: TokenCounter, texts: Sequence[str]) -> list[int]:
+    """Batch token counts when the counter supports it; otherwise count one by one."""
+    batch = getattr(counter, "count_many", None)
+    if callable(batch):
+        return list(batch(texts))
+    return [counter.count(text) for text in texts]

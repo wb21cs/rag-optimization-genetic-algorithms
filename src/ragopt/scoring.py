@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import string
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -18,9 +19,9 @@ from typing import Any
 
 import numpy as np
 
-from ragopt.prompt import PromptTemplate, render_prompt
+from ragopt.prompt import Passage, PromptBudgetError, PromptTemplate, render_context
 from ragopt.retrieval import PassageRecord
-from ragopt.tokenizer import TokenCounter
+from ragopt.tokenizer import TokenCounter, count_many
 
 BOOTSTRAP_RESAMPLES = 10_000
 BOOTSTRAP_SEED = 20261204
@@ -71,13 +72,98 @@ def score_question(
     ndcg_k: int = 10,
 ) -> QuestionMetrics:
     """Score one question on the passages that survive prompt rendering."""
-    ranked_passages = [
-        passages_by_id[pid].as_passage() for pid in ranked_ids if pid in passages_by_id
-    ]
-    rendered = render_prompt(template, question, ranked_passages, counter)
-    used = rendered.used_passage_ids
-    top_k = used[:ndcg_k]
+    return score_questions(
+        questions=(question,),
+        ranked_ids=(ranked_ids,),
+        gold_ids=(gold_ids,),
+        passages_by_id=passages_by_id,
+        template=template,
+        counter=counter,
+        ndcg_k=ndcg_k,
+    )[0]
 
+
+def score_questions(
+    *,
+    questions: Sequence[str],
+    ranked_ids: Sequence[Sequence[str]],
+    gold_ids: Sequence[set[str]],
+    passages_by_id: Mapping[str, PassageRecord],
+    template: PromptTemplate,
+    counter: TokenCounter,
+    ndcg_k: int = 10,
+) -> tuple[QuestionMetrics, ...]:
+    """Score many questions with one batched token-count pass per drop round.
+
+    Rendering hundreds of contexts one at a time dominates a genome evaluation.
+    The drop decision only needs the context token count, so this path batches
+    those counts (the tokenizer parallelises ``encode_batch`` internally) while
+    applying the identical whole-passage drop rule from :func:`render_prompt`.
+    """
+    if not len(questions) == len(ranked_ids) == len(gold_ids):
+        raise ValueError("questions, ranked_ids and gold_ids must have the same length")
+
+    n = len(questions)
+    kept: list[list[Passage] | None] = [None] * n
+    used: list[tuple[str, ...]] = [()] * n
+    context_tokens: list[int] = [0] * n
+    pending: list[int] = []
+
+    for row in range(n):
+        ranked_passages = [
+            passages_by_id[pid].as_passage() for pid in ranked_ids[row] if pid in passages_by_id
+        ]
+        if ranked_passages:
+            kept[row] = ranked_passages
+            pending.append(row)
+
+    if pending:
+        # Match render_prompt: the fixed parts are only budget-checked when at
+        # least one passage survived retrieval.
+        system = string.Template(template.system_template).substitute(refusal=template.refusal)
+        fixed_counts = count_many(counter, [system, *(questions[row] for row in pending)])
+        system_tokens = fixed_counts[0]
+        if system_tokens > template.max_system_tokens:
+            raise PromptBudgetError(
+                f"system prompt is {system_tokens} tokens; budget is {template.max_system_tokens}"
+            )
+        for question_tokens in fixed_counts[1:]:
+            if question_tokens > template.max_question_tokens:
+                raise PromptBudgetError(
+                    f"question is {question_tokens} tokens; "
+                    f"budget is {template.max_question_tokens}"
+                )
+
+    while pending:
+        contexts = [render_context(kept[row] or ()) for row in pending]
+        counts = count_many(counter, contexts)
+        next_pending: list[int] = []
+        for row, count in zip(pending, counts, strict=True):
+            blocks = kept[row]
+            assert blocks is not None
+            if count <= template.max_context_tokens:
+                used[row] = tuple(passage.passage_id for passage in blocks)
+                context_tokens[row] = count
+            elif len(blocks) == 1:
+                used[row] = ()
+                context_tokens[row] = 0
+            else:
+                blocks.pop()
+                next_pending.append(row)
+        pending = next_pending
+
+    return tuple(
+        _question_metrics(used[row], gold_ids[row], context_tokens[row], ndcg_k) for row in range(n)
+    )
+
+
+def _question_metrics(
+    used: tuple[str, ...],
+    gold_ids: set[str],
+    context_tokens: int,
+    ndcg_k: int,
+) -> QuestionMetrics:
+    top_k = used[:ndcg_k]
     first_hit = next((rank for rank, pid in enumerate(top_k, start=1) if pid in gold_ids), None)
     # ADR 0001: one gold span per question, binary gain, IDCG = 1.
     ndcg = 1.0 / math.log2(first_hit + 1) if first_hit is not None else 0.0
@@ -89,7 +175,7 @@ def score_question(
         ndcg10=ndcg,
         recall5=recall5,
         recall10=recall10,
-        retrieved_tokens=int(rendered.token_counts.context),
+        retrieved_tokens=context_tokens,
         used_passage_ids=used,
     )
 

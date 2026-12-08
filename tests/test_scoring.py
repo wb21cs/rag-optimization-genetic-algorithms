@@ -16,6 +16,7 @@ from ragopt.scoring import (
     genome_id,
     retrieval_sha256,
     score_question,
+    score_questions,
     summarise,
     wilson_interval,
 )
@@ -169,6 +170,32 @@ def test_score_question_uses_idcg_one_for_a_multi_passage_gold_span() -> None:
     )
 
     assert result.ndcg10 == 1.0
+
+
+def test_score_questions_preserves_order_and_empty_retrieval() -> None:
+    records = {
+        p.passage_id: p for p in (record("p1", start=0, end=10), record("p2", start=10, end=20))
+    }
+    single = score_question(
+        question="where?",
+        ranked_ids=["p1", "p2"],
+        gold_ids={"p2"},
+        passages_by_id=records,
+        template=template(),
+        counter=WordCounter(),
+    )
+
+    batch = score_questions(
+        questions=["where?", "nothing?"],
+        ranked_ids=[["p1", "p2"], []],
+        gold_ids=[{"p2"}, set()],
+        passages_by_id=records,
+        template=template(),
+        counter=WordCounter(),
+    )
+
+    assert batch[0] == single
+    assert batch[1] == QuestionMetrics(0.0, 0.0, 0.0, 0, ())
 
 
 def test_summarise_uses_the_frozen_fitness_formula() -> None:
