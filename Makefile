@@ -3,7 +3,7 @@ CONFIG ?=
 SPLIT ?= dev
 ARGS ?=
 
-.PHONY: setup index eval demo demo-precompute test lint fmt models corpus-setup corpus corpus-smoke \
+.PHONY: setup index eval ga ga-smoke demo demo-precompute test lint fmt models corpus-setup corpus corpus-smoke \
 	pilot generate generate-status generate-finalize audit-sample audit-report
 
 setup:
@@ -16,6 +16,14 @@ index:
 eval:
 	@$(UV) run ragopt-eval $(if $(CONFIG),--config "$(CONFIG)") --split "$(SPLIT)"
 	@echo "artifacts: runs/"
+
+ga:
+	@$(UV) run ragopt-ga $(ARGS)
+	@echo "artifacts: runs/ga/"
+
+ga-smoke:
+	@$(UV) run ragopt-ga --smoke $(ARGS)
+	@echo "artifacts: runs/ga/"
 
 demo:
 	$(UV) run --group demo ragopt-demo $(ARGS)
