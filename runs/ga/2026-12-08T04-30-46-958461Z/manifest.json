@@ -1,0 +1,1368 @@
+{
+  "baseline": {
+    "config": "config/pipeline/baseline.toml",
+    "config_sha256": "477ecd7c4ac1450cb7b3808c79c0f9b5e9651bd465196fc4cee519f080b76b56",
+    "generated_dev": {
+      "fitness": 0.713378,
+      "intervals": {
+        "fitness": 0.713378,
+        "n": 663,
+        "ndcg@10": 0.731011,
+        "ndcg@10_ci95": [
+          0.702406,
+          0.758917
+        ],
+        "recall@10": 0.837104,
+        "recall@10_ci95": [
+          0.807067,
+          0.863257
+        ],
+        "recall@5": 0.812971,
+        "recall@5_ci95": [
+          0.781517,
+          0.840819
+        ],
+        "retrieved_tokens": 1763.29,
+        "retrieved_tokens_ci95": [
+          1749.114,
+          1777.539
+        ]
+      },
+      "n": 663,
+      "ndcg@10": 0.731011,
+      "recall@10": 0.837104,
+      "recall@5": 0.812971,
+      "retrieved_tokens": 1763.29
+    },
+    "genome": {
+      "alpha": 1.0,
+      "candidate_depth": 100,
+      "top_k": 10
+    },
+    "guard": {
+      "metric": "recall@5",
+      "pass": true,
+      "threshold": 0.802971,
+      "value": 0.812971
+    },
+    "human_dev": {
+      "fitness": 0.660049,
+      "intervals": {
+        "fitness": 0.660049,
+        "n": 100,
+        "ndcg@10": 0.677398,
+        "ndcg@10_ci95": [
+          0.597675,
+          0.75587
+        ],
+        "recall@10": 0.79,
+        "recall@10_ci95": [
+          0.700199,
+          0.858345
+        ],
+        "recall@5": 0.78,
+        "recall@5_ci95": [
+          0.689295,
+          0.849988
+        ],
+        "retrieved_tokens": 1734.93,
+        "retrieved_tokens_ci95": [
+          1692.358,
+          1774.061
+        ]
+      },
+      "n": 100,
+      "ndcg@10": 0.677398,
+      "recall@10": 0.79,
+      "recall@5": 0.78,
+      "retrieved_tokens": 1734.93
+    },
+    "retrieval_sha256": {
+      "generated_dev": "205f53bc37f94b8add6559f8198c3c4d3d8a7fd98d2bc53e974bcb35d2e7605c",
+      "human_dev": "4e9774d53236623aad70cf8fa63bdcffb2d1cfd1dca7327649d4c2dd78d6c4fd"
+    }
+  },
+  "bootstrap": {
+    "confidence": 0.95,
+    "method": "percentile",
+    "resamples": 10000,
+    "seed": 20261204
+  },
+  "constraint_failure": false,
+  "corpus": {
+    "corpus_sha256": "626cc4fa85c10424960bfdc62080a4cc42c30a22f8f0738838002dc06afefaf1",
+    "n_passages": 31939,
+    "path": "corpus/out/passages.jsonl",
+    "sha256": "4a44b7bc38973a19bd1c1e4113e1e06f81d3c93e46f20f376f635ab549379cb7"
+  },
+  "created_at": "2026-12-08T04:30:46.958461+00:00",
+  "dirty": false,
+  "embedding": {
+    "batch_size": 32,
+    "device": "cpu",
+    "dimension": 384,
+    "max_seq_length": 512,
+    "model_id": "BAAI/bge-small-en-v1.5",
+    "normalize_embeddings": true,
+    "omp_num_threads": 4,
+    "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+  },
+  "eval_config_sha256": "1a05201d937087c88595790a8cdf05cf643511d35944515eed9633814bb8993c",
+  "finalists": [
+    {
+      "generated_dev": {
+        "fitness": 0.771893,
+        "intervals": {
+          "fitness": 0.771893,
+          "n": 663,
+          "ndcg@10": 0.789563,
+          "ndcg@10_ci95": [
+            0.763629,
+            0.81506
+          ],
+          "recall@10": 0.894419,
+          "recall@10_ci95": [
+            0.868712,
+            0.915582
+          ],
+          "recall@5": 0.882353,
+          "recall@5_ci95": [
+            0.855597,
+            0.904704
+          ],
+          "retrieved_tokens": 1766.971,
+          "retrieved_tokens_ci95": [
+            1753.116,
+            1780.198
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.789563,
+        "recall@10": 0.894419,
+        "recall@5": 0.882353,
+        "retrieved_tokens": 1766.971
+      },
+      "generation": 16,
+      "genome": {
+        "alpha": 0.4169,
+        "candidate_depth": 100,
+        "top_k": 8
+      },
+      "genome_id": "cf340a3d76f6",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.882353
+      },
+      "human_dev": {
+        "fitness": 0.763597,
+        "intervals": {
+          "fitness": 0.763597,
+          "n": 100,
+          "ndcg@10": 0.781449,
+          "ndcg@10_ci95": [
+            0.710755,
+            0.846905
+          ],
+          "recall@10": 0.88,
+          "recall@10_ci95": [
+            0.801877,
+            0.930007
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1785.21,
+          "retrieved_tokens_ci95": [
+            1750.32,
+            1818.49
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.781449,
+        "recall@10": 0.88,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1785.21
+      },
+      "rank": 1,
+      "retrieval_sha256": {
+        "generated_dev": "f16b256c3ef18b28a4886ce26b33283b9a60652aad42c94a4b297318bded56a8",
+        "human_dev": "aa776ce5e1f90990c85f424ec66fb729ab19440abe325a71c88fc4db8d9fcd75"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.77176,
+        "intervals": {
+          "fitness": 0.77176,
+          "n": 663,
+          "ndcg@10": 0.788646,
+          "ndcg@10_ci95": [
+            0.762501,
+            0.814172
+          ],
+          "recall@10": 0.891403,
+          "recall@10_ci95": [
+            0.865425,
+            0.91287
+          ],
+          "recall@5": 0.882353,
+          "recall@5_ci95": [
+            0.855597,
+            0.904704
+          ],
+          "retrieved_tokens": 1688.554,
+          "retrieved_tokens_ci95": [
+            1669.742,
+            1706.956
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.788646,
+        "recall@10": 0.891403,
+        "recall@5": 0.882353,
+        "retrieved_tokens": 1688.554
+      },
+      "generation": 4,
+      "genome": {
+        "alpha": 0.4012,
+        "candidate_depth": 100,
+        "top_k": 6
+      },
+      "genome_id": "1acb4f32d50b",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.882353
+      },
+      "human_dev": {
+        "fitness": 0.76425,
+        "intervals": {
+          "fitness": 0.76425,
+          "n": 100,
+          "ndcg@10": 0.78114,
+          "ndcg@10_ci95": [
+            0.709449,
+            0.846904
+          ],
+          "recall@10": 0.87,
+          "recall@10_ci95": [
+            0.790195,
+            0.922429
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1688.98,
+          "retrieved_tokens_ci95": [
+            1638.77,
+            1735.4
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.78114,
+        "recall@10": 0.87,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1688.98
+      },
+      "rank": 2,
+      "retrieval_sha256": {
+        "generated_dev": "1e36fe77bcc98f589ab30e16a425d7c4054a57ec75b95b240d33686ec06af408",
+        "human_dev": "e2bcfb6d24196da76152f3287a3969e621a47f041579233b8b14572b55858ada"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.771746,
+        "intervals": {
+          "fitness": 0.771746,
+          "n": 663,
+          "ndcg@10": 0.789563,
+          "ndcg@10_ci95": [
+            0.763629,
+            0.81506
+          ],
+          "recall@10": 0.894419,
+          "recall@10_ci95": [
+            0.868712,
+            0.915582
+          ],
+          "recall@5": 0.882353,
+          "recall@5_ci95": [
+            0.855597,
+            0.904704
+          ],
+          "retrieved_tokens": 1781.747,
+          "retrieved_tokens_ci95": [
+            1769.514,
+            1793.827
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.789563,
+        "recall@10": 0.894419,
+        "recall@5": 0.882353,
+        "retrieved_tokens": 1781.747
+      },
+      "generation": 19,
+      "genome": {
+        "alpha": 0.4169,
+        "candidate_depth": 100,
+        "top_k": 9
+      },
+      "genome_id": "f8ef972ae520",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.882353
+      },
+      "human_dev": {
+        "fitness": 0.763496,
+        "intervals": {
+          "fitness": 0.763496,
+          "n": 100,
+          "ndcg@10": 0.781449,
+          "ndcg@10_ci95": [
+            0.710755,
+            0.846905
+          ],
+          "recall@10": 0.88,
+          "recall@10_ci95": [
+            0.801877,
+            0.930007
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1795.37,
+          "retrieved_tokens_ci95": [
+            1763.25,
+            1826.891
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.781449,
+        "recall@10": 0.88,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1795.37
+      },
+      "rank": 3,
+      "retrieval_sha256": {
+        "generated_dev": "70c8d440e356ebabdbb8dc3def53f92d84319510484f0b8b6cb2e8d02bd6d526",
+        "human_dev": "91dc2600321b2f03d061962922b62c194456c882478b35623bb37ae5b2d5e3a3"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.771692,
+        "intervals": {
+          "fitness": 0.771692,
+          "n": 663,
+          "ndcg@10": 0.788538,
+          "ndcg@10_ci95": [
+            0.762817,
+            0.813867
+          ],
+          "recall@10": 0.892911,
+          "recall@10_ci95": [
+            0.867068,
+            0.914227
+          ],
+          "recall@5": 0.879336,
+          "recall@5_ci95": [
+            0.852331,
+            0.901971
+          ],
+          "retrieved_tokens": 1684.594,
+          "retrieved_tokens_ci95": [
+            1665.001,
+            1703.524
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.788538,
+        "recall@10": 0.892911,
+        "recall@5": 0.879336,
+        "retrieved_tokens": 1684.594
+      },
+      "generation": 10,
+      "genome": {
+        "alpha": 0.4578,
+        "candidate_depth": 100,
+        "top_k": 6
+      },
+      "genome_id": "a5ef8725ef70",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.879336
+      },
+      "human_dev": {
+        "fitness": 0.760966,
+        "intervals": {
+          "fitness": 0.760966,
+          "n": 100,
+          "ndcg@10": 0.77781,
+          "ndcg@10_ci95": [
+            0.705347,
+            0.844467
+          ],
+          "recall@10": 0.87,
+          "recall@10_ci95": [
+            0.790195,
+            0.922429
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1684.37,
+          "retrieved_tokens_ci95": [
+            1632.868,
+            1732.281
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.77781,
+        "recall@10": 0.87,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1684.37
+      },
+      "rank": 4,
+      "retrieval_sha256": {
+        "generated_dev": "e1452d2e6e41758cb8a8ff0f4a46af5d7894edd8bd58406a0a83976ae8f1d8a9",
+        "human_dev": "99b981e06094122d9ecb7aa5a76c09b56cfd012cf4cdf83ea087ba71702d6fd0"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.771674,
+        "intervals": {
+          "fitness": 0.771674,
+          "n": 663,
+          "ndcg@10": 0.789563,
+          "ndcg@10_ci95": [
+            0.763629,
+            0.81506
+          ],
+          "recall@10": 0.894419,
+          "recall@10_ci95": [
+            0.868712,
+            0.915582
+          ],
+          "recall@5": 0.882353,
+          "recall@5_ci95": [
+            0.855597,
+            0.904704
+          ],
+          "retrieved_tokens": 1788.938,
+          "retrieved_tokens_ci95": [
+            1777.587,
+            1800.267
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.789563,
+        "recall@10": 0.894419,
+        "recall@5": 0.882353,
+        "retrieved_tokens": 1788.938
+      },
+      "generation": 17,
+      "genome": {
+        "alpha": 0.4169,
+        "candidate_depth": 100,
+        "top_k": 10
+      },
+      "genome_id": "09d61277d768",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.882353
+      },
+      "human_dev": {
+        "fitness": 0.763446,
+        "intervals": {
+          "fitness": 0.763446,
+          "n": 100,
+          "ndcg@10": 0.781449,
+          "ndcg@10_ci95": [
+            0.710755,
+            0.846905
+          ],
+          "recall@10": 0.88,
+          "recall@10_ci95": [
+            0.801877,
+            0.930007
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1800.28,
+          "retrieved_tokens_ci95": [
+            1770.45,
+            1830.22
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.781449,
+        "recall@10": 0.88,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1800.28
+      },
+      "rank": 5,
+      "retrieval_sha256": {
+        "generated_dev": "3440f0a2feb4fabafa212b445005011cd71cd23f1bdf147ec491b3ae8bee4c42",
+        "human_dev": "e207db04672de3db5436292d1849916cdf931ea492337808983a3940dafaec5d"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.77164,
+        "intervals": {
+          "fitness": 0.77164,
+          "n": 663,
+          "ndcg@10": 0.78851,
+          "ndcg@10_ci95": [
+            0.762707,
+            0.813752
+          ],
+          "recall@10": 0.892911,
+          "recall@10_ci95": [
+            0.867068,
+            0.914227
+          ],
+          "recall@5": 0.882353,
+          "recall@5_ci95": [
+            0.855597,
+            0.904704
+          ],
+          "retrieved_tokens": 1687.032,
+          "retrieved_tokens_ci95": [
+            1667.651,
+            1706.027
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.78851,
+        "recall@10": 0.892911,
+        "recall@5": 0.882353,
+        "retrieved_tokens": 1687.032
+      },
+      "generation": 14,
+      "genome": {
+        "alpha": 0.4456,
+        "candidate_depth": 100,
+        "top_k": 6
+      },
+      "genome_id": "39d80086b437",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.882353
+      },
+      "human_dev": {
+        "fitness": 0.762302,
+        "intervals": {
+          "fitness": 0.762302,
+          "n": 100,
+          "ndcg@10": 0.779196,
+          "ndcg@10_ci95": [
+            0.707287,
+            0.845509
+          ],
+          "recall@10": 0.87,
+          "recall@10_ci95": [
+            0.790195,
+            0.922429
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1689.45,
+          "retrieved_tokens_ci95": [
+            1637.919,
+            1737.101
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.779196,
+        "recall@10": 0.87,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1689.45
+      },
+      "rank": 6,
+      "retrieval_sha256": {
+        "generated_dev": "ae0fab4bc63d827955918fd3c60569db102e97cafb9d686bacba8bdcd757ac5e",
+        "human_dev": "71d166552b48a6a2f646e1d01eb175c3f03b3ae11953c91439f2a88e80f6455b"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.771638,
+        "intervals": {
+          "fitness": 0.771638,
+          "n": 663,
+          "ndcg@10": 0.788499,
+          "ndcg@10_ci95": [
+            0.762687,
+            0.813802
+          ],
+          "recall@10": 0.892911,
+          "recall@10_ci95": [
+            0.867068,
+            0.914227
+          ],
+          "recall@5": 0.882353,
+          "recall@5_ci95": [
+            0.855597,
+            0.904704
+          ],
+          "retrieved_tokens": 1686.035,
+          "retrieved_tokens_ci95": [
+            1666.534,
+            1705.148
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.788499,
+        "recall@10": 0.892911,
+        "recall@5": 0.882353,
+        "retrieved_tokens": 1686.035
+      },
+      "generation": 4,
+      "genome": {
+        "alpha": 0.4525,
+        "candidate_depth": 100,
+        "top_k": 6
+      },
+      "genome_id": "8b3fd8103738",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.882353
+      },
+      "human_dev": {
+        "fitness": 0.760973,
+        "intervals": {
+          "fitness": 0.760973,
+          "n": 100,
+          "ndcg@10": 0.77781,
+          "ndcg@10_ci95": [
+            0.705347,
+            0.844467
+          ],
+          "recall@10": 0.87,
+          "recall@10_ci95": [
+            0.790195,
+            0.922429
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1683.74,
+          "retrieved_tokens_ci95": [
+            1631.719,
+            1731.641
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.77781,
+        "recall@10": 0.87,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1683.74
+      },
+      "rank": 7,
+      "retrieval_sha256": {
+        "generated_dev": "1fd6a2e678f023b63ffb9e2d16ca9494fde6b9870fa6a3e660d17a6e7785bb25",
+        "human_dev": "fa969942fca490c549318828071e959b4c35388423d86250f87009a65c9c4e52"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.771469,
+        "intervals": {
+          "fitness": 0.771469,
+          "n": 663,
+          "ndcg@10": 0.789122,
+          "ndcg@10_ci95": [
+            0.763036,
+            0.814743
+          ],
+          "recall@10": 0.892911,
+          "recall@10_ci95": [
+            0.867068,
+            0.914227
+          ],
+          "recall@5": 0.882353,
+          "recall@5_ci95": [
+            0.855597,
+            0.904704
+          ],
+          "retrieved_tokens": 1765.261,
+          "retrieved_tokens_ci95": [
+            1751.736,
+            1778.539
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.789122,
+        "recall@10": 0.892911,
+        "recall@5": 0.882353,
+        "retrieved_tokens": 1765.261
+      },
+      "generation": 1,
+      "genome": {
+        "alpha": 0.4012,
+        "candidate_depth": 100,
+        "top_k": 8
+      },
+      "genome_id": "27fdcd990542",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.882353
+      },
+      "human_dev": {
+        "fitness": 0.766713,
+        "intervals": {
+          "fitness": 0.766713,
+          "n": 100,
+          "ndcg@10": 0.784473,
+          "ndcg@10_ci95": [
+            0.713155,
+            0.848866
+          ],
+          "recall@10": 0.88,
+          "recall@10_ci95": [
+            0.801877,
+            0.930007
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1776.03,
+          "retrieved_tokens_ci95": [
+            1742.048,
+            1809.09
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.784473,
+        "recall@10": 0.88,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1776.03
+      },
+      "rank": 8,
+      "retrieval_sha256": {
+        "generated_dev": "f1ae29bcfe0b516110533fd5de519301a596d8ab4b80c0ee4602287f57c83a61",
+        "human_dev": "dde831e48a0e19863abf023995c5d32eb19893f502194712a30e7f2e16ef3edd"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.771442,
+        "intervals": {
+          "fitness": 0.771442,
+          "n": 663,
+          "ndcg@10": 0.789114,
+          "ndcg@10_ci95": [
+            0.763278,
+            0.814406
+          ],
+          "recall@10": 0.894419,
+          "recall@10_ci95": [
+            0.868712,
+            0.915582
+          ],
+          "recall@5": 0.880845,
+          "recall@5_ci95": [
+            0.853963,
+            0.903338
+          ],
+          "retrieved_tokens": 1767.287,
+          "retrieved_tokens_ci95": [
+            1753.416,
+            1780.644
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.789114,
+        "recall@10": 0.894419,
+        "recall@5": 0.880845,
+        "retrieved_tokens": 1767.287
+      },
+      "generation": 12,
+      "genome": {
+        "alpha": 0.4354,
+        "candidate_depth": 100,
+        "top_k": 8
+      },
+      "genome_id": "9fe2e8fd004f",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.880845
+      },
+      "human_dev": {
+        "fitness": 0.765019,
+        "intervals": {
+          "fitness": 0.765019,
+          "n": 100,
+          "ndcg@10": 0.782759,
+          "ndcg@10_ci95": [
+            0.712245,
+            0.847762
+          ],
+          "recall@10": 0.88,
+          "recall@10_ci95": [
+            0.801877,
+            0.930007
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1773.91,
+          "retrieved_tokens_ci95": [
+            1739.459,
+            1807.58
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.782759,
+        "recall@10": 0.88,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1773.91
+      },
+      "rank": 9,
+      "retrieval_sha256": {
+        "generated_dev": "84e1e2187379328b302742c564966977fe3ae989da0070fb9f8c652dcdfa85aa",
+        "human_dev": "5c72e4786783bec06151161d0aef04fad0dde45e2fc48f3fe0647ecb0af98f53"
+      }
+    },
+    {
+      "generated_dev": {
+        "fitness": 0.771357,
+        "intervals": {
+          "fitness": 0.771357,
+          "n": 663,
+          "ndcg@10": 0.789013,
+          "ndcg@10_ci95": [
+            0.763357,
+            0.814298
+          ],
+          "recall@10": 0.894419,
+          "recall@10_ci95": [
+            0.868712,
+            0.915582
+          ],
+          "recall@5": 0.879336,
+          "recall@5_ci95": [
+            0.852331,
+            0.901971
+          ],
+          "retrieved_tokens": 1765.667,
+          "retrieved_tokens_ci95": [
+            1751.891,
+            1779.404
+          ]
+        },
+        "n": 663,
+        "ndcg@10": 0.789013,
+        "recall@10": 0.894419,
+        "recall@5": 0.879336,
+        "retrieved_tokens": 1765.667
+      },
+      "generation": 11,
+      "genome": {
+        "alpha": 0.4578,
+        "candidate_depth": 100,
+        "top_k": 8
+      },
+      "genome_id": "efd547e63598",
+      "guard": {
+        "metric": "recall@5",
+        "pass": true,
+        "threshold": 0.802971,
+        "value": 0.879336
+      },
+      "human_dev": {
+        "fitness": 0.763487,
+        "intervals": {
+          "fitness": 0.763487,
+          "n": 100,
+          "ndcg@10": 0.781143,
+          "ndcg@10_ci95": [
+            0.710427,
+            0.846502
+          ],
+          "recall@10": 0.88,
+          "recall@10_ci95": [
+            0.801877,
+            0.930007
+          ],
+          "recall@5": 0.86,
+          "recall@5_ci95": [
+            0.778626,
+            0.914737
+          ],
+          "retrieved_tokens": 1765.59,
+          "retrieved_tokens_ci95": [
+            1731.027,
+            1799.221
+          ]
+        },
+        "n": 100,
+        "ndcg@10": 0.781143,
+        "recall@10": 0.88,
+        "recall@5": 0.86,
+        "retrieved_tokens": 1765.59
+      },
+      "rank": 10,
+      "retrieval_sha256": {
+        "generated_dev": "fd3b66c1f120ff4439c4e50af4ea9b57735ce016b1dc1a302935fd83eb0e60a4",
+        "human_dev": "bf07a2a717fbd7820b1bfc9e982eb6cc21ddac26f4563779834536316f4d21b7"
+      }
+    }
+  ],
+  "finished_at": "2026-12-08T04:48:32.747104+00:00",
+  "fitness": {
+    "lambda": 0.01,
+    "ndcg_k": 10
+  },
+  "genomes_file": "genomes.jsonl",
+  "git_sha": "4ba8bfdc7ca610dcc0b13410052c2f7faa05f23c",
+  "guards": {
+    "generated_dev": {
+      "baseline": 0.812971,
+      "constraint_failure": false,
+      "finalists": 10,
+      "metric": "recall@5",
+      "status": "applied",
+      "threshold": 0.802971,
+      "tolerance_pp": 1.0
+    }
+  },
+  "hardware": {
+    "cpu": "AMD Ryzen 7 4800H with Radeon Graphics",
+    "cpu_count": 16,
+    "driver": null,
+    "faiss_threads": 4,
+    "gpu": null,
+    "machine": "wb21-strix",
+    "memory_gb": 15.0,
+    "os": "Linux",
+    "platform": "Linux-7.2.15-arch1-1-x86_64-with-glibc2.44",
+    "release": "7.2.15-arch1-1"
+  },
+  "index": {
+    "dimension": 384,
+    "dtype": "float32",
+    "index_key": "ff56f0a059e15429583b962a52b230ef58ca71049ebbdc2ab2630ecde1ae7b6e",
+    "manifest_sha256": "41911c234044f632a34a5086ab3c5a3e1e0282befb1844a51fa95d31db23a7a1",
+    "metric": "inner_product",
+    "n_vectors": 31939,
+    "path": "data/index/512",
+    "type": "IndexFlatIP"
+  },
+  "k_genomes_evaluated": 341,
+  "learning_curve_file": "learning-curve.json",
+  "learning_curve_plot": "learning-curve.svg",
+  "max_evaluations": 800,
+  "metrics": {
+    "baseline_generated_dev": {
+      "fitness": 0.713378,
+      "intervals": {
+        "fitness": 0.713378,
+        "n": 663,
+        "ndcg@10": 0.731011,
+        "ndcg@10_ci95": [
+          0.702406,
+          0.758917
+        ],
+        "recall@10": 0.837104,
+        "recall@10_ci95": [
+          0.807067,
+          0.863257
+        ],
+        "recall@5": 0.812971,
+        "recall@5_ci95": [
+          0.781517,
+          0.840819
+        ],
+        "retrieved_tokens": 1763.29,
+        "retrieved_tokens_ci95": [
+          1749.114,
+          1777.539
+        ]
+      },
+      "n": 663,
+      "ndcg@10": 0.731011,
+      "recall@10": 0.837104,
+      "recall@5": 0.812971,
+      "retrieved_tokens": 1763.29
+    },
+    "baseline_human_dev": {
+      "fitness": 0.660049,
+      "intervals": {
+        "fitness": 0.660049,
+        "n": 100,
+        "ndcg@10": 0.677398,
+        "ndcg@10_ci95": [
+          0.597675,
+          0.75587
+        ],
+        "recall@10": 0.79,
+        "recall@10_ci95": [
+          0.700199,
+          0.858345
+        ],
+        "recall@5": 0.78,
+        "recall@5_ci95": [
+          0.689295,
+          0.849988
+        ],
+        "retrieved_tokens": 1734.93,
+        "retrieved_tokens_ci95": [
+          1692.358,
+          1774.061
+        ]
+      },
+      "n": 100,
+      "ndcg@10": 0.677398,
+      "recall@10": 0.79,
+      "recall@5": 0.78,
+      "retrieved_tokens": 1734.93
+    }
+  },
+  "model_pins": {
+    "demo": {
+      "digest": "0edcdef34593",
+      "tag": "qwen3:4b-instruct-2507-q4_K_M"
+    },
+    "iteration": {
+      "digest": "8f68893c685c",
+      "tag": "qwen3:1.7b"
+    }
+  },
+  "n": {
+    "generated_dev": 663,
+    "generated_test": 222,
+    "human_dev": 100,
+    "human_test": 50
+  },
+  "ollama_version": null,
+  "packages": {
+    "faiss-cpu": "1.16.0",
+    "numpy": "2.5.5",
+    "ollama": "0.6.5",
+    "rank-bm25": "0.2.2",
+    "sentence-transformers": "6.3.0",
+    "tokenizers": "0.23.3",
+    "torch": "2.15.0+cpu",
+    "transformers": "5.26.0"
+  },
+  "prompt": {
+    "max_context_tokens": 2000,
+    "prompt_id": "rag_v1",
+    "prompt_sha256": "e1cb9cf4ec203aa1cc5d80ee5c8b3c2a0c6b2d35dd13e1161840e670567c83ff",
+    "version": 1
+  },
+  "protocol_version": 1,
+  "python": "3.13.18",
+  "questions": {
+    "generated_dev": {
+      "file_sha256": "c0a1e15debf8acbdefb8f9baf6ede1cf6537af3c7299936721362836811b56cf",
+      "n": 663,
+      "n_total": 885,
+      "n_unscorable": 0,
+      "path": "eval/generated.jsonl",
+      "split": "dev",
+      "split_sha256": "a8280d96dcb957cd8ba1a2819c157860592aab0a19b17c76d863d6a05a4fdfdf"
+    },
+    "generated_test": {
+      "file_sha256": "c0a1e15debf8acbdefb8f9baf6ede1cf6537af3c7299936721362836811b56cf",
+      "n": 222,
+      "n_total": 885,
+      "n_unscorable": 0,
+      "path": "eval/generated.jsonl",
+      "split": "test",
+      "split_sha256": "ebad763a1792b4911131da84a4cfc1e618a93b9c7df15f96e2cbe518073b3a67"
+    },
+    "human_dev": {
+      "file_sha256": "a2c6bfdf1c4a1fabc3416eed42b97f2d50c64a9fa3ba9ce2cc698d055f7bc2ff",
+      "n": 100,
+      "n_total": 150,
+      "n_unscorable": 0,
+      "path": "eval/questions.jsonl",
+      "split": "dev",
+      "split_sha256": "57e8f1c89b869336c26f4000257fcd1dd5ba08e86e7e5a3fbd683562154dd621"
+    },
+    "human_test": {
+      "file_sha256": "a2c6bfdf1c4a1fabc3416eed42b97f2d50c64a9fa3ba9ce2cc698d055f7bc2ff",
+      "n": 50,
+      "n_total": 150,
+      "n_unscorable": 0,
+      "path": "eval/questions.jsonl",
+      "split": "test",
+      "split_sha256": "f66f3dbba6dd0d0398df8e50837c7915a20897f7050b135980927b206bb2816d"
+    }
+  },
+  "retrieval_sha256": {
+    "baseline": {
+      "generated_dev": "205f53bc37f94b8add6559f8198c3c4d3d8a7fd98d2bc53e974bcb35d2e7605c",
+      "human_dev": "4e9774d53236623aad70cf8fa63bdcffb2d1cfd1dca7327649d4c2dd78d6c4fd"
+    },
+    "winner": {
+      "generated_dev": "f1ae29bcfe0b516110533fd5de519301a596d8ab4b80c0ee4602287f57c83a61",
+      "generated_test": "a8ce523599cb178f1426527af967bd9d3adbd496c292b2654e231fdeb6132e58",
+      "human_dev": "dde831e48a0e19863abf023995c5d32eb19893f502194712a30e7f2e16ef3edd",
+      "human_test": "ee1ee5cfa8541fcd249e04886c3f205b40668402c47213793c4e452143a57028"
+    }
+  },
+  "run_id": "2026-12-08T04-30-46-958461Z",
+  "run_kind": "ga",
+  "sampler": {
+    "min_p": 0.0,
+    "num_ctx": 4096,
+    "num_parallel": 1,
+    "num_predict": 256,
+    "repeat_penalty": 1.1,
+    "seed": 42,
+    "temperature": 0.0,
+    "top_k": 40,
+    "top_p": 0.9,
+    "used_in_fitness": false
+  },
+  "search": {
+    "budget": "extended",
+    "fixed": {
+      "chunk_size": 512,
+      "index": "data/index/512",
+      "overlap": 0,
+      "prompt_id": "rag_v1",
+      "rrf_k": 60,
+      "sampler": "config/pipeline/baseline.toml"
+    },
+    "generations": 20,
+    "genome_domains": {
+      "alpha": [
+        0.0,
+        1.0
+      ],
+      "alpha_decimals": 4,
+      "candidate_depth": [
+        10,
+        20,
+        50,
+        100
+      ],
+      "top_k": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    "max_evaluations": 800,
+    "operators": {
+      "alpha_sigma": 0.15,
+      "crossover_rate": 0.8,
+      "elitism": 2,
+      "mutation_rate": 0.1,
+      "tournament_k": 3
+    },
+    "population": 40,
+    "seed": 20261207
+  },
+  "smoke": false,
+  "test": {
+    "ledger": "eval/test-runs.jsonl",
+    "reason": null,
+    "scored": true
+  },
+  "tokenizer": {
+    "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554"
+  },
+  "uv_lock_sha256": "ea1c009cc244ee3bbbdc37115cb7c284e00d75224568d7cd5cb5961c591a99e5",
+  "wall_seconds": 1065.789,
+  "winner": {
+    "generated_dev": {
+      "fitness": 0.771469,
+      "intervals": {
+        "fitness": 0.771469,
+        "n": 663,
+        "ndcg@10": 0.789122,
+        "ndcg@10_ci95": [
+          0.763036,
+          0.814743
+        ],
+        "recall@10": 0.892911,
+        "recall@10_ci95": [
+          0.867068,
+          0.914227
+        ],
+        "recall@5": 0.882353,
+        "recall@5_ci95": [
+          0.855597,
+          0.904704
+        ],
+        "retrieved_tokens": 1765.261,
+        "retrieved_tokens_ci95": [
+          1751.736,
+          1778.539
+        ]
+      },
+      "n": 663,
+      "ndcg@10": 0.789122,
+      "recall@10": 0.892911,
+      "recall@5": 0.882353,
+      "retrieved_tokens": 1765.261
+    },
+    "generated_test": {
+      "fitness": 0.782741,
+      "intervals": {
+        "fitness": 0.782741,
+        "n": 222,
+        "ndcg@10": 0.800399,
+        "ndcg@10_ci95": [
+          0.756543,
+          0.841942
+        ],
+        "recall@10": 0.905405,
+        "recall@10_ci95": [
+          0.859723,
+          0.937296
+        ],
+        "recall@5": 0.905405,
+        "recall@5_ci95": [
+          0.859723,
+          0.937296
+        ],
+        "retrieved_tokens": 1765.797,
+        "retrieved_tokens_ci95": [
+          1742.455,
+          1788.374
+        ]
+      },
+      "n": 222,
+      "ndcg@10": 0.800399,
+      "recall@10": 0.905405,
+      "recall@5": 0.905405,
+      "retrieved_tokens": 1765.797
+    },
+    "generation": 1,
+    "genome": {
+      "alpha": 0.4012,
+      "candidate_depth": 100,
+      "top_k": 8
+    },
+    "genome_id": "27fdcd990542",
+    "guard": {
+      "metric": "recall@5",
+      "pass": true,
+      "threshold": 0.802971,
+      "value": 0.882353
+    },
+    "human_dev": {
+      "fitness": 0.766713,
+      "intervals": {
+        "fitness": 0.766713,
+        "n": 100,
+        "ndcg@10": 0.784473,
+        "ndcg@10_ci95": [
+          0.713155,
+          0.848866
+        ],
+        "recall@10": 0.88,
+        "recall@10_ci95": [
+          0.801877,
+          0.930007
+        ],
+        "recall@5": 0.86,
+        "recall@5_ci95": [
+          0.778626,
+          0.914737
+        ],
+        "retrieved_tokens": 1776.03,
+        "retrieved_tokens_ci95": [
+          1742.048,
+          1809.09
+        ]
+      },
+      "n": 100,
+      "ndcg@10": 0.784473,
+      "recall@10": 0.88,
+      "recall@5": 0.86,
+      "retrieved_tokens": 1776.03
+    },
+    "human_test": {
+      "fitness": 0.758438,
+      "intervals": {
+        "fitness": 0.758438,
+        "n": 50,
+        "ndcg@10": 0.776186,
+        "ndcg@10_ci95": [
+          0.681898,
+          0.862495
+        ],
+        "recall@10": 0.9,
+        "recall@10_ci95": [
+          0.786395,
+          0.956525
+        ],
+        "recall@5": 0.86,
+        "recall@5_ci95": [
+          0.738135,
+          0.930493
+        ],
+        "retrieved_tokens": 1774.78,
+        "retrieved_tokens_ci95": [
+          1733.738,
+          1814.241
+        ]
+      },
+      "n": 50,
+      "ndcg@10": 0.776186,
+      "recall@10": 0.9,
+      "recall@5": 0.86,
+      "retrieved_tokens": 1774.78
+    },
+    "retrieval_sha256": {
+      "generated_dev": "f1ae29bcfe0b516110533fd5de519301a596d8ab4b80c0ee4602287f57c83a61",
+      "generated_test": "a8ce523599cb178f1426527af967bd9d3adbd496c292b2654e231fdeb6132e58",
+      "human_dev": "dde831e48a0e19863abf023995c5d32eb19893f502194712a30e7f2e16ef3edd",
+      "human_test": "ee1ee5cfa8541fcd249e04886c3f205b40668402c47213793c4e452143a57028"
+    },
+    "selection": "highest human-dev fitness; ties on generated-dev fitness then genome_id"
+  },
+  "winner_config": "config/pipeline/winner.toml"
+}
