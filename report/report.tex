@@ -6,7 +6,6 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{tabularx}
-\usepackage{makecell}
 \usepackage{amsmath}
 \usepackage{float}
 \usepackage{enumitem}
@@ -50,31 +49,28 @@
     \vspace*{1.5cm}
     \includegraphics[width=0.2\textwidth]{esi.png} \\[2em]
     \textbf{\large République Algérienne Démocratique et Populaire} \\
-    \textbf{\large Ministère de l'Enseignement Supérieur} \\
     \textbf{\Large École Supérieure en Informatique}\\
     \textbf{\Large 8 Mai 1945, Sidi Bel Abbès} \\[3em]
 
     {\Huge \textbf{Mini Project Report}}\\[1.5em]
 
     {\LARGE \textbf{Optimizing Retrieval-Augmented}\\[0.2em]
-    \textbf{\LARGE Generation with Genetic Algorithms}}\\[0.9em]
-
-    {\large \textit{A reproducible genetic search over a four-corpus\\[0.1em]
-    technical documentation index}}\\[2.5em]
+    \textbf{\LARGE Generation with Genetic Algorithms}}\\[2.5em]
 
     \vfill
     \begin{minipage}[t]{0.48\textwidth}
       \begin{flushleft} \large
         \textbf{Module:}\\
-        Advanced Artificial Intelligence\\
-        \textbf{Teacher:} Samiha MEZRAR
+        Advanced Artificial Intelligence\\[0.5em]
+        \textbf{Supervised by:}\\
+        Mrs. Samiha Mezrar
       \end{flushleft}
     \end{minipage}
     \begin{minipage}[t]{0.48\textwidth}
       \begin{flushright} \large
-        \textbf{Students:}\\
+        \textbf{Presented by:}\\
         Medjahri Mohammed Safouane \\
-        Abdelouakil BENTERKI \\
+        Abdelouakil Benterki \\
         Ines Aini
       \end{flushright}
     \end{minipage}
@@ -86,189 +82,178 @@
 \setcounter{page}{2}
 
 % ===============================
-% INTRODUCTION
+% THE PROBLEM
 % ===============================
-\section{Introduction}
+\section{The problem}
 
-Retrieval-augmented generation (RAG) couples a retrieval stage with a language
-model. The retrieval stage alone exposes a large set of choices: chunk size,
-candidate depth, the balance between dense and lexical retrieval, the number of
-passages sent to the model, and the prompt budget. These choices interact, and
-tuning them by hand is slow and difficult to reproduce.
+A retrieval-augmented generation (RAG) system can only answer well if it first
+finds the right passage. If retrieval fails, the language model answers from the
+wrong text.
 
-This project applies a genetic algorithm (GA) to the retrieval half of a RAG
-pipeline. The language model and the prompt are fixed; the GA searches only the
-retrieval configuration. The work follows a frozen evaluation protocol
-(ADR~0001) and a frozen GA schema (ADR~0002), and the first official run is the
-subject of this report.
-
-The run evaluated 341 unique genomes on a combined index of four technical
-documentation corpora: Python, Docker, PostgreSQL, and Git. It selected genome
-\texttt{27fdcd990542} (\texttt{top\_k}=8, \texttt{candidate\_depth}=100,
-\texttt{alpha}=0.4012), which improves both generated-dev and human-dev
-retrieval scores over the dense-only baseline. The winner was then scored once
-on the two test splits. On human test ($n=50$), it reaches nDCG@10 $=0.776$ and
-recall@5 $=0.860$; the human dev-to-test gap is $0.83$ percentage points (pp)
-in nDCG@10 and $0$ pp in recall@5.
-
-Section~2 describes the system under test, Section~3 the GA, Section~4 the
-evaluation protocol, Section~5 the results, Section~6 the limitations, and
-Section~7 concludes.
+Consider the question \emph{``How do I limit how much memory a container can
+use?''}. A search by meaning easily returns a general page such as ``Container
+overview'', while the real answer is the exact \texttt{--memory} flag, which a
+keyword search finds at once. Which search to trust, how many candidates to
+collect, and how many passages to send to the model decide the quality of the
+answer. Tuning these settings by hand is slow and hard to repeat, so we let a
+genetic algorithm tune them.
 
 % ===============================
-% SYSTEM UNDER TEST
+% RETRIEVAL
 % ===============================
-\section{System under test}
+\section{How our RAG retrieves passages}
 
-\textbf{Corpus and index.} The corpus combines four technical documentation
-sources at pinned upstream revisions: Python 3.13, Docker, PostgreSQL 17, and
-Git v2.47.0. It contains 2{,}927 documents and 31{,}939 passages, chunked at
-512 tokens with no overlap. Passages are embedded with
-BGE-small-en-v1.5 at a pinned revision (384 dimensions, L2-normalised) and
-indexed with a FAISS \texttt{IndexFlatIP} using inner product. The corpus and
-index are pinned by hash in the run manifest.
+Two search engines rank the documentation, their lists are merged, and the best
+passages go to a fixed language model.
 
-\textbf{Retrieval.} The system combines a dense retriever and a BM25 lexical
-retriever with reciprocal rank fusion (RRF, $k=60$). The genome's
-\texttt{alpha} is the dense weight in the fusion: $1$ is dense only and $0$ is
-lexical only. Each retriever contributes \texttt{candidate\_depth} candidates
-before fusion, and \texttt{top\_k} passages are requested for the prompt.
+\textbf{Dense search.} Every passage is encoded as a vector with BGE-small. Two
+passages close in vector space have a similar meaning, even with different
+words. The vectors are stored in a FAISS index and searched by inner product.
 
-\textbf{Prompt and scoring set.} The prompt is the fixed \texttt{rag\_v1}
-template. The renderer enforces a 2{,}000-token context cap using the pinned
-Qwen3 tokenizer and drops whole passages when necessary. Scoring therefore uses
-the post-render set: a passage dropped to satisfy the cap is not counted as
-retrieved. The context token count includes passage numbers, titles, passage
-IDs, and whitespace.
+\textbf{BM25.} A classic keyword score. It is very good for exact names: shell
+commands, flags and function names.
 
-\textbf{Fixed generation.} Decoding settings are fixed and are not part of the
-genome. The language model is not scored by the GA: fitness is retrieval-level,
-and no LLM judge enters the loop. The GA changes retrieval only.
+\textbf{Merge.} The two lists are combined with reciprocal rank fusion (RRF,
+$k=60$). The genome's $\alpha$ is the share given to the dense list: $\alpha=1$
+is dense only and $\alpha=0$ is BM25 only.
+
+\textbf{Prompt.} The top $k$ passages are placed in a fixed prompt capped at
+2{,}000 tokens, then sent to a fixed language model (Qwen3). Passages dropped to
+fit the cap are not counted as retrieved.
+
+\textbf{Corpus.} The Python, Docker, PostgreSQL and Git documentation:
+2{,}927 documents cut into 31{,}939 passages of 512 tokens.
 
 % ===============================
-% GENETIC ALGORITHM
+% MIXING THE TWO LISTS
 % ===============================
-\section{Genetic algorithm}
+\section{Mixing the two lists}
 
-\textbf{Genome.} The first run varies three retrieval genes (Table~\ref{tab:genome}).
-Chunking is fixed at 512/0 because each alternative chunk size requires a
-separate embedding pass and index.
+The dense weight $\alpha$ decides how much the merge trusts each engine.
+Neither engine alone gives the best list: in a toy example with eight passages
+(not project data), the best passage is only 4th with dense search alone, and
+mixing in BM25 brings it to the top. The merge score of a passage is
+\[
+  \frac{\alpha}{60+\text{dense rank}}
+  + \frac{1-\alpha}{60+\text{BM25 rank}}.
+\]
+The value of $\alpha$ is one of the settings the genetic algorithm searches.
+
+% ===============================
+% GENOME
+% ===============================
+\section{What we tune, and why a genetic algorithm}
+
+A configuration is a genome of three genes (Table~\ref{tab:genome}). There are
+about 240{,}000 possible genomes, and scoring one means scoring 663 questions.
+Testing them all is far too slow. The genes also interact, so tuning one at a
+time misses good combinations. A genetic algorithm keeps a population of good
+genomes and combines them, which finds a good region of this space in minutes.
 
 \begin{table}[H]
   \centering
   \small
   \begin{tabularx}{\textwidth}{llX}
     \toprule
-    Gene & Domain & Meaning \\
+    Gene & Values & Controls \\
     \midrule
-    \texttt{top\_k} & integers 5--10 & passages requested for the prompt \\
-    \texttt{candidate\_depth} & $\{10, 20, 50, 100\}$ & candidates per retriever before fusion \\
-    \texttt{alpha} & $[0,1]$, 4 decimals & dense weight in RRF; $1$ = dense only, $0$ = lexical only \\
+    \texttt{top\_k} & 5 to 10 & passages sent to the model \\
+    \texttt{candidate\_depth} & 10, 20, 50, 100 & candidates each engine gives before merging \\
+    \texttt{alpha} & 0 to 1 (4 decimals) & dense weight in the merge \\
     \bottomrule
   \end{tabularx}
-  \caption{Genome for the first run. Chunking is fixed at 512/0; the RRF
-  constant is 60.}
+  \caption{The genome: three retrieval settings and what they control. Chunk
+  size stays fixed at 512 tokens; changing it means rebuilding the whole
+  index.}
   \label{tab:genome}
 \end{table}
 
-\textbf{Fitness.} The GA maximises the ADR~0001 scalar on the generated dev
-split:
+% ===============================
+% HOW THE GA WORKS
+% ===============================
+\section{How the genetic algorithm works}
+
+Forty genomes evolve for twenty generations. Each generation repeats the same
+five steps:
+
+\begin{enumerate}[leftmargin=1.6em, itemsep=0.2em]
+  \item \textbf{Evaluate.} Score each genome on 663 generated questions.
+  \item \textbf{Keep the two best.} Elitism: they pass unchanged.
+  \item \textbf{Select parents.} Tournament: the best of three random genomes.
+  \item \textbf{Crossover.} Each gene is taken from one parent (rate 0.8).
+  \item \textbf{Mutate.} Each gene changes with probability 0.1.
+\end{enumerate}
+
+The starting population includes the baseline (dense only). A genome already
+scored is not scored again, so the run evaluated 341 unique genomes in
+17.8 minutes on one CPU with seed 20261207. A second run with the same seed
+gave exactly the same learning curve.
+
+% ===============================
+% CROSSOVER AND MUTATION
+% ===============================
+\section{Crossover and mutation}
+
+Crossover mixes two good genomes: every gene is copied from one of the two
+parents at random. Mutation then adds small random changes so the search keeps
+exploring: \texttt{top\_k} moves by $\pm1$, \texttt{candidate\_depth} is
+resampled from its four values, and $\alpha$ receives Gaussian noise
+($\sigma=0.15$) clipped to $[0,1]$.
+
+% ===============================
+% FITNESS
+% ===============================
+\section{How a genome is scored}
+
+nDCG@10 rewards finding the relevant passage, and rewards it more when it is
+near the top of the list: for one relevant passage the score is $1.00$ at rank
+1, $0.63$ at rank 2, $0.43$ at rank 4 and $0.29$ at rank 10. The GA maximises
 \[
-  \operatorname{fitness}(g)
-  = \frac{1}{|Q|}\sum_{q\in Q}\operatorname{nDCG@10}(q)
-  - 0.01\cdot\frac{1}{|Q|}\sum_{q\in Q}\frac{\operatorname{tokens}(q)}{1000},
+  \operatorname{fitness}
+  = \text{mean nDCG@10}
+  - 0.01\cdot\frac{\text{mean context tokens}}{1000}.
 \]
-where $\operatorname{tokens}(q)$ is the number of rendered context tokens for
-question $q$. The second term is a small context-length penalty: at roughly
-1{,}765 tokens it subtracts about $0.0177$ from fitness.
-
-\textbf{Guard.} A genome is eligible as a finalist only if its generated-dev
-recall@5 is at least the baseline recall@5 minus 1 pp, i.e.\ at least
-$0.802971$. All 341 evaluated genomes passed.
-
-\textbf{Search.} The official run used the extended budget: population 40,
-20 generations, and seed 20261207, for at most 800 evaluations. Duplicate
-genomes were rejected by genome hash, so 341 unique genomes were evaluated.
-Selection is a tournament with $k=3$; crossover is uniform at rate $0.8$;
-mutation is $0.1$ per gene (\texttt{top\_k} steps by $\pm1$,
-\texttt{candidate\_depth} is resampled, \texttt{alpha} is jittered by a Gaussian
-with $\sigma=0.15$ and clipped to $[0,1]$); elitism carries the two fittest
-genomes; the baseline genome is seeded into generation~0. The run took
-1{,}065.8~s ($\approx17.8$~min) on one CPU-only machine at clean commit
-\texttt{4ba8bfd}.
-
-\textbf{Precomputation.} Dense top-100 and BM25 top-100 lists are computed once
-per split. A genome evaluation only fuses the precomputed lists and renders the
-prompt; it never re-embeds the corpus. This makes the search tractable without
-changing the scored result.
-
-\textbf{Reproducibility.} A second run with the same seed and inputs reproduced
-the same genome order, per-genome \texttt{retrieval\_sha256}, fitness and token
-counts, and an identical learning curve. This check was run on the same
-machine; cross-machine equality was not exercised in this report.
+The small penalty (about $0.018$ at 1{,}765 tokens) stops the GA from winning
+by simply sending more text. A safety rule also keeps recall@5 within one point
+of the baseline ($\geq 0.803$); all 341 genomes passed it.
 
 % ===============================
-% EVALUATION PROTOCOL
+% EVALUATION
 % ===============================
-\section{Evaluation protocol}
+\section{A fair evaluation}
 
-\textbf{Splits.} Table~\ref{tab:splits} summarises the four stages. The GA sees
-generated dev only. Human dev is used only to re-score the finalists. The test
-splits are never scored during the search.
+The protocol works like train, validation and test: the GA never sees the test
+questions, so the final score is honest (Table~\ref{tab:splits}).
 
 \begin{table}[H]
   \centering
   \small
   \begin{tabular}{llrl}
     \toprule
-    Stage & Split & $n$ & Use \\
+    Step & Questions & $n$ & Used for \\
     \midrule
-    Screening & generated dev & 663 & GA fitness only \\
-    Selection & human dev & 100 & top-10 finalists re-scored; winner chosen \\
-    Headline test & human test & 50 & winner, scored once \\
-    Gap diagnostic & generated test & 222 & same winner, scored once \\
+    1. Search & generated dev & 663 & GA fitness \\
+    2. Choose & human dev & 100 & re-score the 10 best, pick the winner \\
+    3. Final test & human test & 50 & winner scored once \\
+    4. Check & generated test & 222 & winner scored once \\
     \bottomrule
   \end{tabular}
-  \caption{Evaluation stages. Test splits are never used inside the GA loop.}
+  \caption{Evaluation steps. The baseline is dense only ($\alpha=1$,
+  \texttt{top\_k}=10, depth 100). A drop of 5 points or more from dev to test
+  is reported as overfitting.}
   \label{tab:splits}
 \end{table}
-
-\textbf{Selection.} Finalists are the top 10 genomes by generated-dev fitness
-among the guard passers. They are re-scored on human dev, and the winner is the
-finalist with the highest human-dev fitness. Ties break on generated-dev
-fitness, then on genome ID. All ten finalists are reported with both dev scores.
-
-\textbf{Test discipline.} Only the winner is scored on human test and generated
-test, once each. The event is recorded in \texttt{eval/test-runs.jsonl}; no test
-score is printed or used during the search.
-
-\textbf{Metrics and intervals.} The reported metrics are nDCG@10, recall@5, mean
-retrieved context tokens, and the fitness scalar. Means use a percentile
-bootstrap 95\% confidence interval (10{,}000 resamples, seed 20261204);
-proportions use a Wilson 95\% interval. The baseline is the frozen
-\texttt{config/pipeline/baseline.toml} (dense only, \texttt{top\_k}=10,
-\texttt{candidate\_depth}=100, \texttt{alpha}=1.0). It is scored once per dev
-split and is not scored on test.
-
-\textbf{Overfit flag.} The protocol flags a dev--test gap of at least 5 pp as
-overfitting rather than presenting the dev number as the result. The observed
-gap is below that threshold (Section~5.4).
 
 % ===============================
 % RESULTS
 % ===============================
 \section{Results}
 
-The official run is \texttt{2026-12-08T04-30-46-958461Z}, at clean code commit
-\texttt{4ba8bfd}, with seed 20261207. It evaluated 341 unique genomes in
-1{,}065.8~s ($\approx17.8$~min). The winner is genome
-\texttt{27fdcd990542} (generation~1): \texttt{top\_k}=8,
-\texttt{candidate\_depth}=100, \texttt{alpha}=0.4012.
+\subsection{Result 1: the winner beats the baseline}
 
-\subsection{Baseline and winner}
-
-Table~\ref{tab:results} reports the baseline on the two dev splits and the
-winner on all four splits.
+The winner is \texttt{top\_k}=8, depth 100 and $\alpha=0.4012$. Relevant
+passages move up the list while the text sent to the model stays about the same
+size (Table~\ref{tab:results}).
 
 \begin{table}[H]
   \centering
@@ -278,138 +263,171 @@ winner on all four splits.
     \toprule
     Split & $n$ & nDCG@10 (95\% CI) & recall@5 (95\% CI) & Tokens & Fitness \\
     \midrule
-    \makecell[l]{Baseline\\generated dev} & 663 & 0.731 (0.702--0.759) & 0.813 (0.782--0.841) & 1763.3 & 0.7134 \\
-    \makecell[l]{Baseline\\human dev} & 100 & 0.677 (0.598--0.756) & 0.780 (0.689--0.850) & 1734.9 & 0.6600 \\
-    \makecell[l]{Winner\\generated dev} & 663 & 0.789 (0.763--0.815) & 0.882 (0.856--0.905) & 1765.3 & 0.7715 \\
-    \makecell[l]{Winner\\human dev} & 100 & 0.784 (0.713--0.849) & 0.860 (0.779--0.915) & 1776.0 & 0.7667 \\
-    \makecell[l]{Winner\\generated test} & 222 & 0.800 (0.757--0.842) & 0.905 (0.860--0.937) & 1765.8 & 0.7827 \\
-    \makecell[l]{Winner\\human test} & 50 & 0.776 (0.682--0.862) & 0.860 (0.738--0.930) & 1774.8 & 0.7584 \\
+    Baseline, generated dev & 663 & 0.731 (0.702--0.759) & 0.813 (0.782--0.841) & 1763.3 & 0.7134 \\
+    Baseline, human dev & 100 & 0.677 (0.598--0.756) & 0.780 (0.689--0.850) & 1734.9 & 0.6600 \\
+    Winner, generated dev & 663 & 0.789 (0.763--0.815) & 0.882 (0.856--0.905) & 1765.3 & 0.7715 \\
+    Winner, human dev & 100 & 0.784 (0.713--0.849) & 0.860 (0.779--0.915) & 1776.0 & 0.7667 \\
+    Winner, generated test & 222 & 0.800 (0.757--0.842) & 0.905 (0.860--0.937) & 1765.8 & 0.7827 \\
+    Winner, human test & 50 & 0.776 (0.682--0.862) & 0.860 (0.738--0.930) & 1774.8 & 0.7584 \\
     \bottomrule
   \end{tabular}
-  \caption{Baseline and winner on the frozen splits. nDCG@10 and recall@5 show
-  95\% confidence intervals (percentile bootstrap for nDCG; Wilson for recall).
-  Tokens are mean retrieved context tokens. The baseline is not scored on test.}
+  \caption{Baseline and winner on the evaluation splits, with 95\% confidence
+  intervals. Tokens are mean context tokens. The baseline is not scored on
+  test.}
   \label{tab:results}
 \end{table}
 
-Against the baseline, the winner gains $5.81$ pp nDCG@10 ($0.7310\rightarrow
-0.7891$) and $6.94$ pp recall@5 ($0.8130\rightarrow0.8824$) on generated dev,
-for $+1.97$ mean context tokens ($1763.3\rightarrow1765.3$) and $+5.81$ pp
-fitness ($0.7134\rightarrow0.7715$). On human dev the gain is larger:
-$+10.71$ pp nDCG@10 ($0.6774\rightarrow0.7845$), $+8.00$ pp recall@5
-($0.7800\rightarrow0.8600$), $+41.1$ tokens ($1734.9\rightarrow1776.0$), and
-$+10.67$ pp fitness ($0.6600\rightarrow0.7667$). The winner therefore improves
-ranking quality without materially changing the context budget.
+Against the baseline, the winner gains $5.81$ points of nDCG@10
+($0.731\rightarrow0.789$) and $6.94$ points of recall@5
+($0.813\rightarrow0.882$) on generated dev, for $+1.97$ mean context tokens.
+The gain is even bigger on real human questions: $+10.71$ points of nDCG@10
+($0.677\rightarrow0.784$) and $+8.00$ points of recall@5
+($0.780\rightarrow0.860$). The right passage is in the top 5 more often, and the
+text budget is unchanged (about 1{,}765 tokens either way).
 
-\subsection{Learning curve}
+\subsection{Result 2: what the GA learned}
 
-Figure~\ref{fig:curve} shows the best and mean generated-dev fitness per
-generation. The best fitness rises from $0.7713$ at generation~0 to $0.7719$ at
-generation~16; the mean rises from $0.7514$ to $0.7687$ and fluctuates only
-slightly after generation~6. The winner first appears at generation~1. The
-curve is screening fitness: final selection uses human-dev fitness, so the
-winner is not the maximum of this curve.
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.68\textwidth]{learning-curve.pdf}
-  \caption{Best and mean generated-dev fitness per generation (official
-  40$\times$20 run, 341 genomes). The winner appears at generation~1 and is
-  selected on human-dev fitness.}
-  \label{fig:curve}
-\end{figure}
-
-\subsection{Finalists}
-
-Table~\ref{tab:finalists} lists the ten finalists in generated-dev fitness
-order, with both dev scores. All ten use \texttt{candidate\_depth}=100 and an
-\texttt{alpha} between $0.4012$ and $0.4578$; they differ mainly in
-\texttt{top\_k} and the exact fusion weight. The winner is rank~8 by
-generated-dev fitness but rank~1 by human-dev fitness, as the protocol allows.
+The ten best genomes all agree: collect 100 candidates and give BM25 about 60\%
+of the weight ($\alpha$ between $0.40$ and $0.46$); see
+Table~\ref{tab:finalists}. Our reading is that technical documentation is full
+of exact names (commands, flags, functions), which keyword search matches better
+than meaning search. The winner was 8th on generated questions but 1st on human
+ones, which is why it was chosen.
 
 \begin{table}[H]
   \centering
-  \footnotesize
-  \setlength{\tabcolsep}{2pt}
-  \begin{tabular}{rlrrrcc}
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{crrrrr}
     \toprule
-    Rank & Genome & \texttt{top\_k} & depth & \texttt{alpha} & \makecell{Generated dev\\fitness / nDCG / R@5} & \makecell{Human dev\\fitness / nDCG / R@5} \\
+    Rank & \texttt{top\_k} & Depth & $\alpha$ & Generated dev & Human dev \\
     \midrule
-    1 & \texttt{cf340a3d76f6} & 8 & 100 & 0.4169 & 0.7719 / 0.7896 / 0.8824 & 0.7636 / 0.7814 / 0.8600 \\
-    2 & \texttt{1acb4f32d50b} & 6 & 100 & 0.4012 & 0.7718 / 0.7886 / 0.8824 & 0.7642 / 0.7811 / 0.8600 \\
-    3 & \texttt{f8ef972ae520} & 9 & 100 & 0.4169 & 0.7717 / 0.7896 / 0.8824 & 0.7635 / 0.7814 / 0.8600 \\
-    4 & \texttt{a5ef8725ef70} & 6 & 100 & 0.4578 & 0.7717 / 0.7885 / 0.8793 & 0.7610 / 0.7778 / 0.8600 \\
-    5 & \texttt{09d61277d768} & 10 & 100 & 0.4169 & 0.7717 / 0.7896 / 0.8824 & 0.7634 / 0.7814 / 0.8600 \\
-    6 & \texttt{39d80086b437} & 6 & 100 & 0.4456 & 0.7716 / 0.7885 / 0.8824 & 0.7623 / 0.7792 / 0.8600 \\
-    7 & \texttt{8b3fd8103738} & 6 & 100 & 0.4525 & 0.7716 / 0.7885 / 0.8824 & 0.7610 / 0.7778 / 0.8600 \\
-    \textbf{8} & \textbf{\texttt{27fdcd990542}} & \textbf{8} & \textbf{100} & \textbf{0.4012} & \textbf{0.7715 / 0.7891 / 0.8824} & \textbf{0.7667 / 0.7845 / 0.8600} \\
-    9 & \texttt{9fe2e8fd004f} & 8 & 100 & 0.4354 & 0.7714 / 0.7891 / 0.8808 & 0.7650 / 0.7828 / 0.8600 \\
-    10 & \texttt{efd547e63598} & 8 & 100 & 0.4578 & 0.7714 / 0.7890 / 0.8793 & 0.7635 / 0.7811 / 0.8600 \\
+    1 & 8 & 100 & 0.4169 & 0.7719 & 0.7636 \\
+    2 & 6 & 100 & 0.4012 & 0.7718 & 0.7642 \\
+    3 & 9 & 100 & 0.4169 & 0.7717 & 0.7635 \\
+    4 & 6 & 100 & 0.4578 & 0.7717 & 0.7610 \\
+    5 & 10 & 100 & 0.4169 & 0.7717 & 0.7634 \\
+    6 & 6 & 100 & 0.4456 & 0.7716 & 0.7623 \\
+    7 & 6 & 100 & 0.4525 & 0.7716 & 0.7610 \\
+    \textbf{8} & \textbf{8} & \textbf{100} & \textbf{0.4012} & \textbf{0.7715} & \textbf{0.7667} \\
+    9 & 8 & 100 & 0.4354 & 0.7714 & 0.7650 \\
+    10 & 8 & 100 & 0.4578 & 0.7714 & 0.7635 \\
     \bottomrule
   \end{tabular}
-  \caption{Top-10 finalists re-scored on human dev. Ranks 1--10 are by
-  generated-dev fitness; the winner (bold) is the finalist with the highest
-  human-dev fitness. Scores are shown to four decimals for readability.}
+  \caption{Finalist fitness. Ranks 1--10 are by generated-dev fitness; the
+  winner (bold) has the best human-dev fitness.}
   \label{tab:finalists}
 \end{table}
 
-\subsection{Generalisation}
+\subsection{Result 3: the search converged quickly}
 
-\textbf{Dev--test gap.} On the human split, the winner's nDCG@10 falls from
-$0.7845$ on dev to $0.7762$ on test ($-0.83$ pp), while recall@5 stays at
-$0.860$ ($0.00$ pp); fitness falls by $0.83$ pp. On the generated split, the
-test scores are slightly higher than dev: nDCG@10 rises by $1.13$ pp
-($0.7891\rightarrow0.8004$) and recall@5 by $2.31$ pp
-($0.8824\rightarrow0.9054$). The human gap is well below the 5 pp overfit
-threshold.
+Figure~\ref{fig:curve} shows the best and mean fitness per generation. The
+average genome improves fast and levels off after about six generations: the
+population found the good region early. The best fitness rises from $0.7713$ to
+$0.7719$ and the mean from $0.7514$ to $0.7687$. The winner already appears at
+generation~1. Final selection uses human-dev fitness, so the winner is not the
+top of this screening curve.
 
-\textbf{Generated vs.\ human.} On dev, generated questions score $0.46$ pp
-higher in nDCG@10 and $2.24$ pp higher in recall@5. On test, the differences
-are $2.42$ pp in nDCG@10 and $4.54$ pp in recall@5. These are descriptive
-comparisons only: the question sets differ, and the generated set is unaudited.
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.68\textwidth]{learning-curve.pdf}
+  \caption{Best and mean generated-dev fitness per generation (40 genomes,
+  20 generations, 341 unique genomes).}
+  \label{fig:curve}
+\end{figure}
+
+\subsection{Result 4: it holds on unseen questions}
+
+On the 50 human questions kept aside, nDCG@10 drops by only $0.83$ points
+($0.784\rightarrow0.776$) and recall@5 not at all, far below the 5-point alarm:
+there is no sign of overfitting. Because the human test has only 50 questions
+its interval is wide, so $0.776$ is an estimate; the larger generated test
+($0.800$) points the same way.
 
 % ===============================
-% LIMITATIONS
+% DEMONSTRATION
 % ===============================
-\section{Limitations}
+\section{Demonstration}
 
-\begin{itemize}[leftmargin=1.4em, itemsep=0.3em]
-  \item \textbf{Fixed chunking.} Chunk size and overlap are fixed at 512/0 and
-  are not genes in this run. A different chunk size needs a new embedding pass
-  and index, so the result does not establish what a different chunking would
-  yield.
-  \item \textbf{Selection bias.} The search sees generated dev, and human dev
-  is used to choose the winner among the finalists. Only the 50-question human
-  test is untouched by selection.
-  \item \textbf{Small human test.} The human test is $n=50$; its 95\% interval
-  is wide (nDCG@10 $0.682$--$0.862$; recall@5 $0.738$--$0.930$). The headline
-  test number is therefore noisy.
-  \item \textbf{Unaudited generated set.} The generated set is unaudited
-  (\texttt{audit: null}). The generated-vs-human comparison is descriptive, and
-  no audit pass rate is claimed.
-  \item \textbf{No per-domain breakdown.} The run record contains no
-  per-domain scores. The index is combined and fitness is computed over all
-  questions, so per-domain behaviour is not reported here.
-  \item \textbf{Retrieval-level only.} The GA scores retrieval, not answer
-  correctness. The language model is fixed and no LLM judge enters fitness.
-  \item \textbf{Small genome.} No reranker, query expansion, MMR, or weight
-  training enters the genome. These remain future work.
-  \item \textbf{Same-machine reproduction.} The reproducibility check was a
-  second run on the same machine; cross-machine retrieval equality was not
-  exercised in this report.
-\end{itemize}
+A local application shows the baseline and the winner side by side and answers
+with citations, on a laptop with no internet API: a MacBook Air M2 running Qwen3
+4B (4 billion parameters) through Ollama. The 8B model was too slow and the
+1.7B model is the backup. An out-of-corpus question makes the model refuse, and
+retrieval takes about 14~ms while generation is the slow part
+(Table~\ref{tab:demo}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{lrr}
+    \toprule
+    Check & Limit & Measured \\
+    \midrule
+    First word & $\leq 12$ s & 7.4--8.4 s \\
+    One question & $\leq 20$ s & 8.8--11.6 s \\
+    Three questions & $\leq 60$ s & 33.7 s \\
+    \bottomrule
+  \end{tabular}
+  \caption{Demonstration timings on the laptop.}
+  \label{tab:demo}
+\end{table}
+
+% ===============================
+% LIMITS
+% ===============================
+\section{Limits and next steps}
+
+The result is solid for retrieval, but a few choices limit what we can claim
+(Table~\ref{tab:limits}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{XX}
+    \toprule
+    Limit & Next step \\
+    \midrule
+    Chunk size fixed at 512 tokens & Pre-build a few sizes and make chunk size a gene \\
+    Only 50 human test questions & Write more human questions \\
+    Generated questions not checked by hand & Audit a sample \\
+    We score retrieval, not the answers & Evaluate answer correctness \\
+    Small genome & Add a reranker, query expansion, MMR \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Limits of the current result and the planned next steps.}
+  \label{tab:limits}
+\end{table}
 
 % ===============================
 % CONCLUSION
 % ===============================
 \section{Conclusion}
 
-The first official GA run found a simple hybrid retrieval configuration:
-eight passages, a candidate depth of 100, and a dense fusion weight of 0.4012.
-This configuration improves nDCG@10 and recall@5 over the dense-only baseline on
-both dev splits, at a similar context budget. On the one-shot human test, the
-winner reaches nDCG@10 $=0.776$ and recall@5 $=0.860$; the human dev-to-test
-gap is $0.83$ pp in nDCG@10 and $0$ pp in recall@5, below the 5 pp overfit
-threshold.
+A genetic algorithm can tune RAG retrieval automatically, cheaply and
+reproducibly. The winner improves nDCG@10 over dense-only search by $10.7$
+points on human dev at the same text budget, and it holds on new questions:
+nDCG@10 $=0.776$, recall@5 $=0.860$ and a dev-to-test gap of $0.83$ points. The
+clear lesson is that for technical documentation a system should mix both
+engines and lean on keywords ($\alpha\approx0.4$).
+
+% ===============================
+% REFERENCES
+% ===============================
+\begin{thebibliography}{9}
+  \bibitem{lewis} P. Lewis et al., ``Retrieval-augmented generation for
+  knowledge-intensive NLP tasks,'' NeurIPS, 2020.
+  \bibitem{cormack} G. V. Cormack, C. L. A. Clarke, S. Büttcher, ``Reciprocal
+  rank fusion outperforms Condorcet and individual rank learning methods,''
+  SIGIR, 2009.
+  \bibitem{robertson} S. Robertson, H. Zaragoza, ``The probabilistic relevance
+  framework: BM25 and beyond,'' Found. Trends Inf. Retr., 2009.
+  \bibitem{jarvelin} K. Järvelin, J. Kekäläinen, ``Cumulated gain-based
+  evaluation of IR techniques,'' ACM TOIS, 2002.
+  \bibitem{cpack} S. Xiao et al., ``C-Pack: Packaged resources to advance
+  general Chinese embedding,'' arXiv:2309.07597, 2023.
+  \bibitem{faiss} J. Johnson, M. Douze, H. Jégou, ``Billion-scale similarity
+  search with GPUs,'' IEEE Trans. Big Data, 2019.
+  \bibitem{qwen} Qwen Team, ``Qwen3 technical report,'' arXiv:2505.09388, 2025.
+\end{thebibliography}
 
 \end{document}
